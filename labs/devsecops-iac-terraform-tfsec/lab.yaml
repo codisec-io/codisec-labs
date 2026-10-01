@@ -4,8 +4,20 @@ category: devsecops
 difficulty: intermediate
 duration: 45m
 description: >
-  Um projeto Terraform com um bucket S3 público e um Security Group aberto
-  para o mundo (0.0.0.0/0). Rode tfsec, entenda os achados e corrija o código.
+  Um projeto Terraform com um bucket S3 sem bloqueio de acesso público e um
+  Security Group com SSH aberto para a internet. Rode o tfsec, entenda os
+  achados e corrija o código antes que ele chegue à nuvem.
+story: |
+  O time de dados da Codisec vai criar um bucket S3 para relatórios e um
+  servidor com acesso SSH para manutenção. A infraestrutura está descrita
+  em Terraform e o pull request está aberto, esperando aprovação.
+
+  O time de segurança exige que todo código de infraestrutura passe por
+  análise estática antes do merge: bucket exposto e porta de administração
+  aberta para o mundo estão entre as causas mais comuns de vazamento em
+  nuvem. Sua tarefa é rodar o scanner, corrigir o que ele aponta no código
+  e deixar o pull request pronto para aprovação — sem tocar em nenhuma
+  conta de nuvem real.
 image: ghcr.io/codisec-io/lab-terraform-tfsec:latest
 hostname: lab-tfsec
 tags: [terraform, iac, tfsec, aws, sast]
@@ -15,20 +27,28 @@ exposed_ports: []
 
 tasks:
   - id: scan
-    title: "1. Rode o scanner de segurança de IaC"
+    title: "1. Rode o scanner de IaC"
+    objective: |
+      Ter o relatório do tfsec sobre o projeto Terraform, com os achados do
+      bucket S3 e do Security Group, salvo como evidência.
     theory: |
-      tfsec analisa arquivos .tf estaticamente (sem precisar de credenciais
-      AWS reais nem de aplicar o plano) procurando por más práticas de
-      segurança conhecidas: buckets públicos, portas abertas, criptografia
-      ausente, IAM excessivamente permissivo, etc.
+      Scanners de IaC analisam arquivos de infraestrutura como código (aqui,
+      `.tf` do Terraform) sem aplicar nada e sem credenciais de nuvem. Eles
+      comparam cada recurso declarado com regras de boas práticas: bucket sem
+      bloqueio de acesso público, porta aberta para 0.0.0.0/0, criptografia
+      ausente, permissões amplas demais.
+
+      O tfsec recebe o diretório do projeto e lista cada achado com a regra
+      (por exemplo `aws-s3-...`), a severidade, o arquivo e a linha, e um link
+      para a documentação da regra — que traz exemplos de código corrigido.
     steps:
-      - "Vá para a pasta do projeto: `cd /app/infra`"
-      - "Rode, guardando o relatório: `tfsec . | tee /app/evidencias/tfsec.txt`"
-      - "Leia a saída: ela aponta o arquivo, a linha e a regra violada (ex: aws-s3-block-public-acls, aws-vpc-no-public-ingress-sgr)."
+      - "Onde: no terminal do lab (aberto por `codisec lab start devsecops-iac-terraform-tfsec`), como root. O projeto fica em `/app/infra`; veja os arquivos com `ls /app/infra` e leia `s3.tf` e `sg.tf` com `cat`."
+      - "Rode o tfsec sobre o projeto, guardando a saída em `/app/evidencias/tfsec.txt` com `| tee`."
+      - "Leia o relatório: quais regras dispararam, em qual arquivo e linha? Separe os achados do S3 dos achados do Security Group."
     hints:
-    - O tfsec analisa arquivos Terraform (.tf) de um diretório sem aplicar nada na nuvem. Ele recebe o diretório como argumento e lista cada achado com regra, arquivo e linha.
-    - Os arquivos estão em /app/infra. Rode `tfsec .` a partir dele e guarde a saída com `tee` em /app/evidencias/tfsec.txt.
-    - '`cd /app/infra && tfsec . | tee /app/evidencias/tfsec.txt`'
+      - "O scanner só precisa saber qual diretório analisar. Se ele reclamar de sintaxe, a mensagem aponta o arquivo e a linha do HCL com problema."
+      - "Em `/app/infra`, rode `tfsec .` e termine com `| tee /app/evidencias/tfsec.txt`."
+      - "`cd /app/infra && tfsec . | tee /app/evidencias/tfsec.txt` — aparecem regras `aws-s3-*` (bucket) e `aws-ec2-no-public-ingress-sgr` (Security Group)."
     validation:
       checks:
       - description: evidência /app/evidencias/tfsec.txt salva
@@ -44,19 +64,37 @@ tasks:
       error_message: A evidência do scan ainda não está como esperado.
 
   - id: fix-s3
-    title: "2. Corrija o bucket S3 público"
+    title: "2. Bloqueie o acesso público ao bucket"
+    objective: |
+      O tfsec não aponta mais nenhum achado de bloqueio de acesso público no
+      bucket, e o Terraform do projeto continua válido para o scanner.
     theory: |
-      Um bucket S3 sem bloqueio de acesso público pode expor dados
-      sensíveis pra qualquer pessoa na internet — uma das causas mais
-      comuns de vazamento de dados em nuvem.
+      No provider AWS do Terraform, várias configurações de um bucket S3 são
+      recursos SEPARADOS do bucket, ligados a ele por referência
+      (`<tipo>.<nome>.id`). O bloqueio de acesso público é um deles: um
+      recurso com quatro chaves booleanas que, juntas, impedem ACLs e políticas
+      públicas.
+
+      A sintaxe de um recurso Terraform, num exemplo de OUTRO serviço —
+      versionamento de um bucket chamado `logs`:
+
+      ```
+      resource "aws_s3_bucket_versioning" "logs" {
+        bucket = aws_s3_bucket.logs.id
+        versioning_configuration {
+          status = "Enabled"
+        }
+      }
+      ```
     steps:
-      - "Edite `/app/infra/s3.tf` com `nano /app/infra/s3.tf` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
-      - "Adicione um recurso `aws_s3_bucket_public_access_block` referenciando o bucket, com todos os 4 campos (`block_public_acls`, `block_public_policy`, `ignore_public_acls`, `restrict_public_buckets`) como `true`."
-      - "Rode `tfsec .` de novo pra confirmar que o achado sumiu."
+      - "Onde: em `/app/infra`, depois do passo 1."
+      - "Abra o link de documentação de um dos achados `aws-s3-*` no relatório (ou procure o identificador da regra) e descubra qual recurso resolve o bloqueio de acesso público e quais campos ele tem."
+      - "Edite o arquivo do bucket com `nano /app/infra/s3.tf` (salve com Ctrl+O e Enter, saia com Ctrl+X) e acrescente esse recurso ligado ao bucket existente."
+      - "Rode o tfsec de novo (sem precisar do `tee`) e confira que os achados de bloqueio de acesso público sumiram. Os achados de criptografia, logging e versionamento não fazem parte deste passo."
     hints:
-    - No provider AWS do Terraform, o bloqueio de acesso público de um bucket é um RECURSO separado do bucket, ligado a ele por referência. Cada achado do tfsec tem um link para a documentação da regra, com exemplo.
-    - Em /app/infra/s3.tf, adicione um recurso `aws_s3_bucket_public_access_block` que aponte para o bucket existente (`bucket = aws_s3_bucket.<nome>.id`). Rode `tfsec .` de novo para ver o que ainda falta.
-    - O recurso precisa dos quatro campos `block_public_acls`, `block_public_policy`, `ignore_public_acls` e `restrict_public_buckets`, todos `true`, e `bucket = aws_s3_bucket.dados.id`.
+      - "A correção é um recurso novo, não uma mudança no bucket. Todos os achados de acesso público do S3 apontam para o mesmo recurso que falta. Se o tfsec reclamar de sintaxe, confira chaves e aspas na linha indicada."
+      - "O recurso é `aws_s3_bucket_public_access_block`, com `bucket = aws_s3_bucket.dados.id` e os campos `block_public_acls`, `block_public_policy`, `ignore_public_acls` e `restrict_public_buckets`."
+      - "Esqueleto:\nresource \"aws_s3_bucket_public_access_block\" \"dados\" {\n  bucket                  = aws_s3_bucket.dados.id\n  block_public_acls       = true\n  block_public_policy     = true\n  ignore_public_acls      = true\n  restrict_public_buckets = true\n}"
     validation:
       checks:
       - description: tfsec consegue analisar o Terraform de /app/infra
@@ -70,20 +108,28 @@ tasks:
       error_message: O tfsec ainda está apontando o problema no S3.
 
   - id: fix-sg
-    title: "3. Corrija o Security Group aberto ao mundo"
+    title: "3. Restrinja o SSH à rede interna"
+    objective: |
+      O tfsec não aponta mais regra de entrada aberta para a internet, e a
+      regra de acesso SSH (porta 22) continua existindo — restrita a uma rede
+      interna.
     theory: |
-      Um Security Group com ingress 0.0.0.0/0 na porta 22 (SSH) ou 3389
-      (RDP) é um dos achados mais comuns e mais explorados em ambientes
-      cloud reais — bots varrem a internet inteira procurando exatamente
-      isso.
+      Uma regra de entrada (`ingress`) com origem `0.0.0.0/0` aceita conexões
+      de qualquer endereço da internet. Bots varrem a internet inteira atrás
+      de portas de administração abertas como SSH (22) e RDP (3389).
+
+      A correção é restringir a ORIGEM — quem pode conectar —, não apagar o
+      acesso: o time ainda precisa do SSH para manutenção. Origens são blocos
+      CIDR; redes privadas usam faixas reservadas (RFC 1918), como `10.0.0.0/8`,
+      `172.16.0.0/12` e `192.168.0.0/16`, ou partes delas.
     steps:
-      - "Edite `/app/infra/sg.tf` com `nano /app/infra/sg.tf` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
-      - "Troque o `cidr_blocks = [\"0.0.0.0/0\"]` da porta 22 para o CIDR da sua rede interna, ex: `cidr_blocks = [\"10.0.0.0/16\"]`."
-      - "Rode `tfsec .` novamente."
+      - "Onde: em `/app/infra`, depois do passo 2."
+      - "Edite o Security Group com `nano /app/infra/sg.tf`. Localize o bloco `ingress` da porta 22 e troque a origem por uma faixa de rede privada. A regra de saída (`egress`) não faz parte deste passo."
+      - "Rode o tfsec de novo e confira que o achado de entrada pública sumiu."
     hints:
-    - Uma regra de entrada (ingress) com origem 0.0.0.0/0 aceita conexões da internet inteira. A correção é restringir a ORIGEM, não remover o acesso.
-    - Em /app/infra/sg.tf, no bloco `ingress` da porta 22, troque `cidr_blocks` pela faixa de uma rede interna. A regra de saída (egress) não faz parte deste passo.
-    - No ingress da porta 22, use `cidr_blocks = ["10.0.0.0/16"]` e rode `tfsec .` — o achado `aws-ec2-no-public-ingress-sgr` deve sumir.
+      - "Quem pode conectar é definido pela origem do bloco `ingress`, não pela porta. Mudar a porta ou apagar o bloco não é a correção pedida."
+      - "No `ingress` da porta 22 em `/app/infra/sg.tf`, troque o `cidr_blocks` de `0.0.0.0/0` por uma faixa privada (RFC 1918)."
+      - "No `ingress` da porta 22, use `cidr_blocks = [\"10.0.0.0/16\"]` e rode `tfsec .` — a regra `aws-ec2-no-public-ingress-sgr` deve sumir."
     validation:
       checks:
       - description: tfsec consegue analisar o Terraform de /app/infra
