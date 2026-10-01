@@ -1,12 +1,23 @@
 id: devsecops-sast-semgrep
 title: "SAST na Prática — Achando Falhas de Código com semgrep"
 category: devsecops
-difficulty: beginner
-duration: 30m
+difficulty: intermediate
+duration: 45m
 description: >
-  Um repositório Python com um SQL Injection e um uso perigoso de
-  eval() escondidos no código. Rode semgrep, entenda os achados e
-  corrija sem quebrar a aplicação.
+  Um repositório Python com uma query SQL montada com dado do usuário e um
+  uso perigoso de eval() numa calculadora. Rode o semgrep, entenda os
+  achados e corrija sem quebrar a aplicação — a calculadora continua
+  fazendo contas.
+story: |
+  A Codisec vai colocar análise estática (SAST) no pipeline de todos os
+  repositórios Python. Antes de ligar o bloqueio para todo mundo, o time de
+  AppSec escolheu um repositório pequeno como piloto: um módulo de busca de
+  usuários e uma calculadora usada por um painel interno.
+
+  Sua tarefa é rodar o scanner, entender o que ele aponta e corrigir os
+  achados de verdade — sem desligar regras e sem quebrar o que o código
+  faz hoje. O painel depende da calculadora: depois da correção, contas
+  como `2+3` precisam continuar dando o resultado certo.
 image: ghcr.io/codisec-io/lab-semgrep-python:latest
 hostname: lab-semgrep
 tags: [sast, semgrep, sql-injection, code-review]
@@ -17,20 +28,27 @@ exposed_ports: []
 tasks:
   - id: scan
     title: "1. Rode o scanner SAST"
+    objective: |
+      Ter o relatório do semgrep sobre o repositório, com os achados de
+      `db.py` e de `calc.py`, salvo como evidência.
     theory: |
-      SAST (Static Application Security Testing) analisa o código-fonte
-      sem executar a aplicação, procurando padrões perigosos conhecidos:
-      concatenação de SQL, uso de eval/exec com entrada não confiável,
-      credenciais hardcoded, etc. semgrep usa regras declarativas fáceis
-      de ler e customizar.
+      SAST (Static Application Security Testing) analisa o código-fonte sem
+      executá-lo, procurando padrões perigosos conhecidos: SQL montado com
+      dado externo, execução dinâmica de código, credenciais no código. O
+      semgrep aplica regras declarativas; com `--config=auto` ele baixa da
+      internet um conjunto de regras adequado às linguagens do projeto e
+      analisa o diretório indicado.
+
+      Cada achado mostra o arquivo, a linha, o identificador da regra e uma
+      explicação com link para a documentação.
     steps:
-      - "Vá para `cd /app/repo`"
-      - "Rode, guardando o relatório: `semgrep --config=auto . | tee /app/evidencias/semgrep.txt` — pode levar até 30 segundos, porque o semgrep baixa as regras pela internet a cada execução."
-      - "Leia a saída: ela mostra arquivo, linha e uma explicação de cada achado."
+      - "Onde: no terminal do lab (aberto por `codisec lab start devsecops-sast-semgrep`), como root. O código fica em `/app/repo`; veja os arquivos com `ls /app/repo` e leia os dois módulos com `cat`."
+      - "Rode o semgrep com as regras automáticas sobre o repositório, guardando a saída em `/app/evidencias/semgrep.txt` com `| tee`. Pode levar até 30 segundos: as regras são baixadas pela internet a cada execução."
+      - "Leia o relatório: quais regras dispararam, em que arquivo e linha? Abra o link de cada achado se quiser a explicação completa."
     hints:
-    - SAST analisa o código-fonte sem executá-lo. O semgrep com `--config=auto` baixa regras da internet e as aplica ao diretório indicado.
-    - O código está em /app/repo. Rode `semgrep --config=auto .` a partir dele e guarde a saída com `tee` em /app/evidencias/semgrep.txt. Cada achado mostra arquivo, linha e a regra.
-    - '`cd /app/repo && semgrep --config=auto . | tee /app/evidencias/semgrep.txt`'
+      - "O scanner precisa saber quais regras usar e qual diretório analisar. Se ele não encontrar nada, confira se rodou no diretório do código e se há acesso à internet (as regras vêm de lá)."
+      - "Em `/app/repo`, use `semgrep --config=auto .` e termine com `| tee /app/evidencias/semgrep.txt`."
+      - "`cd /app/repo && semgrep --config=auto . | tee /app/evidencias/semgrep.txt` — o relatório lista achados em `db.py` (SQL) e `calc.py` (eval)."
     validation:
       checks:
       - description: evidência /app/evidencias/semgrep.txt salva
@@ -43,20 +61,31 @@ tasks:
       error_message: A evidência do scan ainda não está como esperado.
 
   - id: fix-sqli
-    title: "2. Corrija o SQL Injection"
+    title: "2. Corrija a query SQL"
+    objective: |
+      `find_user_by_name` continua encontrando usuários pelo nome, um nome
+      com aspas e operadores SQL deixa de alterar a lógica da consulta, e o
+      semgrep não aponta mais achados de SQL.
     theory: |
-      O código monta a query com f-string interpolando direto o input do
-      usuário. A correção correta é usar queries parametrizadas — o
-      driver do banco cuida do escaping, e a entrada do usuário nunca é
-      tratada como parte do SQL.
+      O problema não é o SQL em si: é misturar dado externo no TEXTO da
+      query. Se o valor entra por interpolação de string, quem controla o
+      valor controla parte do comando. Escapar aspas à mão é frágil e o
+      scanner continua apontando.
+
+      A defesa padrão é a query parametrizada: o texto da query tem
+      marcadores, e os valores vão separados, como argumento do driver. O
+      driver cuida do resto — o dado nunca é interpretado como SQL. Cada
+      driver tem seu estilo de marcador; a documentação do módulo `sqlite3`
+      do Python descreve os dois que ele aceita.
     steps:
-      - "Edite `/app/repo/db.py` com `nano /app/repo/db.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
-      - "Troque `cursor.execute(f\"SELECT * FROM users WHERE name = '{name}'\")` por `cursor.execute(\"SELECT * FROM users WHERE name = ?\", (name,))`."
-      - "Rode `semgrep --config=auto .` de novo e confirme que o achado de SQL sumiu."
+      - "Onde: em `/app/repo`, depois do passo 1."
+      - "Edite o módulo de acesso a dados com `nano /app/repo/db.py` (salve com Ctrl+O e Enter, saia com Ctrl+X) e transforme a consulta de `find_user_by_name` numa query parametrizada."
+      - "Teste o uso legítimo: `cd /app/repo && python3 -c 'from db import find_user_by_name as f; print(f(\"alice\"))'` deve devolver um usuário."
+      - "Rode o semgrep de novo (mesmo comando do passo 1, sem precisar do `tee`) e confira que o achado de SQL sumiu."
     hints:
-    - O problema não é o SQL em si, é MISTURAR dado do usuário no texto da query. Drivers de banco aceitam a query com marcadores e os valores separados — o driver cuida do escaping.
-    - Em /app/repo/db.py, a função `find_user_by_name` monta a query com f-string. O sqlite3 usa `?` como marcador e recebe os valores numa tupla como segundo argumento de `execute`.
-    - Troque a f-string por `conn.execute("SELECT * FROM users WHERE name = ?", (name,))`. Teste com `cd /app/repo && python3 -c 'from db import find_user_by_name as f; print(f("alice"))'`.
+      - "O valor do usuário precisa sair do texto da query e ir separado para o `execute`. Se o teste do uso legítimo der erro, a mensagem do Python aponta a linha."
+      - "No `sqlite3`, o marcador posicional é `?` e os valores vão numa tupla no segundo argumento de `conn.execute(...)`. Uma tupla de um elemento leva vírgula: `(valor,)`."
+      - "Troque a f-string e a chamada por `conn.execute(\"SELECT * FROM users WHERE name = ?\", (name,))`."
     validation:
       checks:
       - description: db.py continua funcionando (busca por 'alice' acha 1 usuário)
@@ -73,20 +102,42 @@ tasks:
       error_message: A correção do SQL Injection ainda não está completa.
 
   - id: fix-eval
-    title: "3. Corrija o uso perigoso de eval()"
+    title: "3. Corrija a calculadora sem perder as contas"
+    objective: |
+      `calcular` continua resolvendo expressões aritméticas — `2+3` dá `5` e
+      `(10-4)*7` dá `42` —, recusa com erro qualquer entrada que não seja
+      número, operador aritmético ou parêntese, e o semgrep não aponta mais o
+      uso de `eval`.
     theory: |
-      eval() executa qualquer string Python como código. Se essa string
-      vier (mesmo que indiretamente) de input do usuário, é execução de
-      código arbitrário. Quase sempre existe uma alternativa mais segura
-      e específica pra o que o eval() está tentando fazer.
+      `eval()` executa como código Python qualquer coisa que estiver na
+      string — não só contas. Se a string vier de fora, é execução de código
+      arbitrário. Filtrar caracteres ou palavras proibidas antes do `eval` é
+      blocklist e sempre deixa brechas; o scanner continua apontando.
+
+      O caminho seguro é interpretar a expressão você mesmo e aceitar só o
+      que uma calculadora precisa. O módulo `ast` da biblioteca padrão
+      transforma a string numa árvore de nós SEM executá-la; daí basta
+      percorrer a árvore aceitando números e operações aritméticas e
+      recusando todo o resto. Cuidado com o atalho `ast.literal_eval`: ele é
+      seguro, mas só avalia literais — `2+3` dá erro, e a calculadora
+      quebraria.
+
+      Para explorar a árvore de uma expressão:
+
+      ```python
+      import ast
+      print(ast.dump(ast.parse("2+3", mode="eval"), indent=2))
+      ```
     steps:
-      - "Edite `/app/repo/calc.py` com `nano /app/repo/calc.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
-      - "Troque o `eval` por uma avaliação que aceite SÓ números e operadores aritméticos (+ - * / e parênteses) e recuse todo o resto com erro. A calculadora precisa continuar fazendo contas como `2+3`."
-      - "Rode `semgrep --config=auto .` novamente."
+      - "Onde: em `/app/repo`, depois do passo 2."
+      - "Veja como o Python representa uma conta: rode o trecho do conceito com `python3` e repare nos tipos de nó (`Expression`, `BinOp`, `Constant`, `Add`)."
+      - "Edite a calculadora com `nano /app/repo/calc.py` e troque o `eval` por uma avaliação que aceite só números, `+ - * /`, sinal negativo e parênteses, e levante erro (por exemplo `ValueError`) para qualquer outra coisa."
+      - "Teste as contas: `cd /app/repo && python3 -c 'from calc import calcular; print(calcular(\"2+3\"), calcular(\"(10-4)*7\"))'` deve imprimir `5 42`. Teste também que uma entrada com nomes ou chamadas de função gera erro."
+      - "Rode o semgrep de novo e confira que o achado de `eval` sumiu."
     hints:
-    - '`eval()` executa qualquer código Python contido na string. O caminho seguro é interpretar a expressão você mesmo e aceitar só o que uma calculadora precisa — números e operadores —, recusando todo o resto.'
-    - 'O módulo `ast` da biblioteca padrão transforma a string numa árvore (`ast.parse(expressao, mode="eval")`) sem executá-la. Percorra os nós e só aceite `ast.Constant` numérico, `ast.BinOp` com operadores aritméticos e `ast.UnaryOp`. Atenção: `ast.literal_eval` é seguro mas NÃO faz contas (`2+3` dá erro).'
-    - 'Esqueleto: uma função recursiva `_avaliar(no)` que, para `ast.Expression` avalia o corpo; para `ast.Constant` numérico devolve o valor; para `ast.BinOp` aplica `operator.add/sub/mul/truediv` conforme `type(no.op)`; e para qualquer outro nó faz `raise ValueError(...)`. `calcular` vira `return _avaliar(ast.parse(expressao, mode="eval"))`.'
+      - "Você precisa de duas coisas: transformar a string em árvore sem executar, e uma função que percorre essa árvore aceitando só os tipos de nó de uma calculadora. Se `2+3` der erro, confira se não usou `ast.literal_eval`."
+      - "Use `ast.parse(expressao, mode=\"eval\")` e uma função recursiva que trate `ast.Expression` (avalia o corpo), `ast.Constant` numérico, `ast.BinOp` com `Add/Sub/Mult/Div` e `ast.UnaryOp` com `USub`, e faça `raise ValueError` no resto. O módulo `operator` tem as funções `add`, `sub`, `mul` e `truediv`."
+      - "Esqueleto:\ndef _avaliar(no):\n    if isinstance(no, ast.Expression): return _avaliar(no.body)\n    if isinstance(no, ast.Constant) and type(no.value) in (int, float): return no.value\n    if isinstance(no, ast.BinOp) and type(no.op) in OPS: return OPS[type(no.op)](_avaliar(no.left), _avaliar(no.right))\n    if isinstance(no, ast.UnaryOp) and isinstance(no.op, ast.USub): return -_avaliar(no.operand)\n    raise ValueError(\"expressão não permitida\")\ncom OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv} e calcular devolvendo _avaliar(ast.parse(expressao, mode=\"eval\"))."
     validation:
       checks:
       - description: aritmética continua funcionando ("2+3" → 5, "(10-4)*7" → 42)
