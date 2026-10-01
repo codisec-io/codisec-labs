@@ -2,14 +2,25 @@ id: devops-cicd-local-com-act
 title: "CI/CD na Prática — Rodando GitHub Actions Localmente com act"
 category: devops
 difficulty: intermediate
-duration: 40m
+duration: 45m
 description: >
-  Um repositório com um workflow do GitHub Actions quebrado (falha nos
-  testes). Use `act` pra rodar o pipeline localmente, sem precisar de
-  push nem de esperar o CI da nuvem, debugue e corrija. Roda em modo
+  Um pipeline do GitHub Actions começou a falhar depois de uma atualização
+  do ambiente. Use o act para rodar o workflow localmente, sem push nem
+  espera pelo CI da nuvem, descubra a causa raiz e corrija. Roda em modo
   privilegiado (Docker-in-Docker isolado dentro do próprio container do
-  lab — ver docs/SECURITY.md) porque `act` executa os jobs do workflow
-  como containers Docker de verdade.
+  lab — ver docs/SECURITY.md) porque o act executa os jobs como containers
+  Docker de verdade.
+story: |
+  O pipeline do projeto de exemplo da Codisec passava até a semana
+  passada. Ninguém mexeu nos testes: a única mudança foi a atualização do
+  ambiente do job, que agora sobe outra versão do Python. Desde então o job
+  "test" quebra antes de rodar um único teste, e o time está fazendo push
+  atrás de push "para ver se passa" — cada tentativa ocupa a fila de CI de
+  todo mundo.
+
+  A coordenação pediu para parar com a tentativa e erro na nuvem: você vai
+  reproduzir o pipeline localmente com o act, descobrir a causa raiz com
+  evidências e só fazer push de uma correção que já passou na sua máquina.
 image: ghcr.io/codisec-io/lab-act-cicd:latest
 hostname: lab-act
 requires_privileged: true
@@ -20,20 +31,28 @@ exposed_ports: []
 
 tasks:
   - id: run-broken
-    title: "1. Rode o pipeline localmente e veja a falha"
+    title: "1. Reproduza a falha localmente"
+    objective: |
+      Rodar o job `test` do workflow do repositório na sua máquina, com o act,
+      e guardar o log completo dessa execução que falha como evidência.
     theory: |
-      `act` lê o mesmo arquivo `.github/workflows/*.yml` que o GitHub
-      Actions usaria na nuvem, mas executa tudo localmente em containers
-      Docker — isso deixa o ciclo de "editei, quero saber se passa"
-      muito mais rápido que fazer push e esperar.
+      O act lê os mesmos arquivos `.github/workflows/*.yml` que o GitHub
+      Actions usaria na nuvem e executa cada job em containers Docker locais.
+      O ciclo "editei, quero saber se passa" cai de minutos de fila para o
+      tempo de rodar o job. Ele precisa ser executado na raiz do repositório,
+      e `-j <nome>` escolhe qual job rodar.
+
+      Comandos demorados com saída longa ficam melhores assim: `comando 2>&1 |
+      tee arquivo.log`. O `2>&1` junta erros e saída normal, e o `tee` mostra
+      tudo ao vivo e grava uma cópia para ler com calma depois.
     steps:
-      - "Vá para `cd /app/repo`"
-      - "Rode, guardando o log: `act -j test 2>&1 | tee /app/evidencias/act-falha.log` — a saída aparece ao vivo; a primeira execução pode levar até 3 minutos (o act baixa a imagem do runner e o Python do workflow)."
-      - "Leia a saída: o job 'test' falha em algum ponto — identifique qual comando falhou."
+      - "Onde: no terminal do lab (aberto por `codisec lab start devops-cicd-local-com-act`), como root. O repositório fica em `/app/repo`; entre nele com `cd /app/repo` e veja o workflow com `cat .github/workflows/test.yml` — quais são os passos do job `test`?"
+      - "Rode o job `test` com o act guardando o log em `/app/evidencias/act-falha.log`, usando `2>&1 | tee` como no conceito. A saída aparece ao vivo; a primeira execução pode levar até 3 minutos (o act baixa a imagem do runner e o Python do workflow). Não aperte Enter enquanto roda: ele não está travado."
+      - "Quando terminar, identifique no log qual passo do job falhou: as linhas com `Failure` e `Job failed` ficam perto do fim (`tail -30 /app/evidencias/act-falha.log`)."
     hints:
-    - O act lê os workflows em `.github/workflows/` do repositório em que você está e roda cada job em containers, como o GitHub Actions faria. Ele precisa ser rodado na raiz do repositório.
-    - O repositório do lab é /app/repo. Rode `act -j test` a partir dele, com `2>&1 | tee` para ver a saída ao vivo e guardar uma cópia em /app/evidencias/act-falha.log. A primeira execução baixa imagens e demora.
-    - '`cd /app/repo && act -j test 2>&1 | tee /app/evidencias/act-falha.log` — no fim aparecem a linha `Failure - Main ...` e `Job ''test'' failed`.'
+      - "O act roda no diretório do repositório e precisa saber qual job executar. O resultado de cada passo do job aparece numa linha com Success ou Failure; o resumo do job vem no fim."
+      - "Em `/app/repo`, o comando é `act -j test`. Para ver ao vivo e guardar, acrescente `2>&1 | tee /app/evidencias/act-falha.log`."
+      - "`cd /app/repo && act -j test 2>&1 | tee /app/evidencias/act-falha.log` — no fim aparecem `Failure - Main pytest` e `Job 'test' failed`."
     validation:
       checks:
       - description: evidência /app/evidencias/act-falha.log salva
@@ -49,26 +68,34 @@ tasks:
       error_message: A evidência da execução com falha ainda não está como esperado.
 
   - id: diagnose
-    title: "2. Diagnostique a causa raiz"
+    title: "2. Diagnostique a causa raiz com evidências"
+    objective: |
+      Ter dois logs que, juntos, explicam a falha: um log detalhado do job
+      (modo verboso) que chega até o erro, e um log que mostra as versões do
+      Python e do pytest que o job usa de verdade.
     theory: |
-      O pipeline passava até a semana passada. Ninguém mexeu nos testes
-      — a única mudança foi a atualização da imagem/ambiente do job, que
-      agora sobe outra versão do Python. Desde então o job "test" quebra
-      antes de rodar um único teste. Workflows costumam quebrar assim:
-      versão de dependência incompatível com o novo ambiente, variável
-      de ambiente faltando, caminho errado. Ler o log linha a linha (não
-      só o resumo final) e confirmar as versões que o job realmente usa
-      é o que resolve na prática.
+      O resumo final só diz QUE falhou; a causa está nas linhas antes dele. O
+      modo verboso do act (`-v`) mostra cada comando e a saída de cada passo.
+      Ao ler um erro, repare em QUANDO ele acontece: na instalação das
+      dependências, na coleta dos testes ou durante um teste. Erro antes de
+      qualquer teste rodar raramente é culpa do teste — costuma ser ambiente:
+      versão de ferramenta, de interpretador, variável faltando.
+
+      Uma técnica comum de diagnóstico em CI é acrescentar passos temporários
+      ao workflow que só imprimem informação (versões, variáveis, arquivos) e
+      rodar de novo. Num workflow, um passo de shell é um item `- run:
+      <comando>` na lista `steps` do job, e os passos rodam na ordem em que
+      aparecem.
     steps:
-      - "Rode de novo com mais detalhe, vendo a saída ao vivo e guardando o log: `act -j test -v 2>&1 | tee /app/evidencias/act-verbose.log` (pode levar até 3 minutos)."
-      - "Quando terminar, leia o fim do log com calma: `tail -50 /app/evidencias/act-verbose.log`."
-      - "Repare em QUANDO o erro acontece: na coleta dos testes, antes de qualquer teste rodar. Erro nessa fase costuma ser ferramenta incompatível com o interpretador, não teste errado."
-      - "Confirme as versões que o job usa de verdade: edite o workflow com `nano /app/repo/.github/workflows/test.yml`, adicione dois passos temporários que rodem `python --version` e `pytest --version` — eles precisam ficar depois da instalação das dependências e antes do passo que roda os testes, senão o job falha antes de chegar neles, e rode `act -j test 2>&1 | tee /app/evidencias/act-versoes.log`."
-      - "Compare a versão do Python do job com a do pytest que o projeto instala. Procure nas notas de versão (changelog) do pytest a partir de qual versão aquele Python é suportado."
+      - "Onde: em `/app/repo`, depois do passo 1."
+      - "Rode o job em modo verboso guardando o log em `/app/evidencias/act-verbose.log` (mesma técnica do passo 1, com `-v`; pode levar até 3 minutos). Quando terminar, leia o fim com `tail -50 /app/evidencias/act-verbose.log` e procure a mensagem de erro: `grep -n -i error /app/evidencias/act-verbose.log`."
+      - "Confirme as versões que o job usa: edite o workflow com `nano /app/repo/.github/workflows/test.yml` (salve com Ctrl+O e Enter, saia com Ctrl+X) e adicione dois passos temporários que rodem `python --version` e `pytest --version`. Eles precisam ficar depois da instalação das dependências e antes do passo que roda os testes — senão o job falha antes de chegar neles. Mantenha a indentação dos outros passos."
+      - "Rode o job de novo guardando o log em `/app/evidencias/act-versoes.log` e encontre as duas versões no log."
+      - "Compare: qual versão do Python o job usa e qual versão do pytest o projeto instala? Procure nas notas de versão (changelog) do pytest a partir de qual versão aquele Python é suportado."
     hints:
-    - O resumo final só diz QUE falhou; a causa está nas linhas antes dele. Repare em que fase o erro acontece (instalação, coleta, execução dos testes) e em quais versões de ferramentas o job está usando.
-    - 'Rode o job com `-v` guardando o log, procure a linha do erro (`grep -n -i error /app/evidencias/act-verbose.log`) e compare com o que o `pip install` instalou. Para confirmar versões, passos temporários `- run: python --version` e `- run: pytest --version` no workflow, entre a instalação e os testes, imprimem o que o job usa de verdade.'
-    - 'O erro `required field "lineno" missing from alias` é do pytest na coleta: a versão fixada em /app/repo/requirements.txt é anterior ao suporte ao Python que o job instala. Veja no changelog do pytest a partir de qual versão esse Python é suportado.'
+      - "Leia o log de baixo para cima a partir do Failure e ache a primeira mensagem de erro de verdade. Depois pergunte: em que fase ela aconteceu, e que versões de ferramenta estavam em jogo? Os passos de versão só aparecem no log se o job chegar até eles."
+      - "O erro está no log verboso (`grep -n -i error`). As dependências do projeto ficam em `/app/repo/requirements.txt`. No workflow, os passos novos são `- run: python --version` e `- run: pytest --version`, entre o `pip install` e o `pytest`."
+      - "O erro `required field \"lineno\" missing from alias` é do pytest ao reescrever asserts na coleta: a versão fixada em `requirements.txt` é anterior ao suporte ao Python que o job instala. O changelog do pytest mostra a partir de qual versão esse Python funciona."
     validation:
       checks:
       - description: evidência /app/evidencias/act-verbose.log salva
@@ -93,23 +120,29 @@ tasks:
       error_message: A evidência do diagnóstico ainda não está como esperado.
 
   - id: fix
-    title: "3. Corrija e confirme localmente antes de fazer push"
+    title: "3. Corrija e confirme localmente antes do push"
+    objective: |
+      Fazer o job `test` passar no act com uma mudança no lugar certo: os
+      testes e o passo que roda o pytest continuam como estavam.
     theory: |
-      Com a causa identificada, a correção é no arquivo que define as
-      dependências do projeto — não nos testes nem no workflow. O valor
-      de rodar isso local com `act` é confirmar a correção ANTES de
-      gastar um ciclo de CI da nuvem (e antes de travar o pipeline pros
-      seus colegas de time).
+      Com a causa identificada, a correção é no arquivo que declara as
+      dependências do projeto — não nos testes nem no workflow. Contornar o
+      erro desligando o teste ou trocando o comando do passo faria o pipeline
+      ficar verde sem resolver nada, e a falha voltaria na primeira mudança
+      de verdade.
+
+      O valor do act é confirmar a correção ANTES de gastar um ciclo de CI da
+      nuvem e antes de travar o pipeline dos colegas.
     steps:
-      - "Edite `/app/repo/requirements.txt` com `nano /app/repo/requirements.txt` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
-      - "Ajuste a dependência que você identificou para uma versão compatível com o Python do job."
-      - "Rode `act -j test 2>&1 | tee /app/evidencias/act-sucesso.log` de novo (pode levar até 3 minutos)."
-      - "Se adicionou passos temporários de depuração no workflow, pode removê-los."
+      - "Onde: em `/app/repo`, depois do passo 2."
+      - "Edite o arquivo de dependências com `nano /app/repo/requirements.txt` e ajuste a dependência que você identificou para uma versão compatível com o Python do job."
+      - "Rode o job de novo guardando o log em `/app/evidencias/act-sucesso.log` (até 3 minutos) e confira o resultado no fim: `Job succeeded`."
+      - "Se adicionou passos temporários de depuração no workflow, pode removê-los — mas o passo que roda o pytest precisa continuar lá. `git -C /app/repo status` mostra quais arquivos você mudou."
     break_again_command: "cp /app/repo/requirements.txt.vulnerable /app/repo/requirements.txt"
     hints:
-    - A causa está na lista de dependências do projeto, não nos testes nem no workflow. A correção é declarar uma versão compatível com o ambiente atual do job.
-    - Edite /app/repo/requirements.txt (`nano /app/repo/requirements.txt`) e rode `act -j test` de novo. Se ainda falhar, o log da validação fica em /tmp/codisec-validate-act.log.
-    - Troque a versão fixada do pytest por uma que suporte o Python do job — por exemplo, qualquer versão 7 ou mais nova (`pytest>=7`) — e rode `act -j test` até ver `Job succeeded`.
+      - "A correção é declarar uma versão compatível no arquivo de dependências. Se o job continuar falhando, leia o log da nova execução: a mensagem pode ter mudado — e a validação guarda o log dela em /tmp."
+      - "O arquivo é `/app/repo/requirements.txt`. Troque a versão fixada do pytest por uma que suporte o Python do job."
+      - "Use, por exemplo, `pytest>=7` (qualquer versão 7 ou mais nova suporta esse Python) e rode `act -j test` até ver `Job succeeded`."
     validation:
       checks:
       - description: testes do projeto não foram alterados nem apagados
