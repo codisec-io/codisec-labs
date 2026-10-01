@@ -1,6 +1,9 @@
 # Solução de referência usada por scripts/test_lab_validators.py.
 # NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
 # só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
+# bad: soluções erradas que o validador precisa REPROVAR; alternatives:
+# outras soluções corretas que ele precisa APROVAR. Cada uma parte do
+# estado inicial do passo e tem um undo que volta a ele.
 tasks:
   scan:
     solve: cd /app/repo && (semgrep --config=auto . | tee /app/evidencias/semgrep.txt || true)
@@ -16,8 +19,85 @@ tasks:
       p.write_text(s)
       PY
       grep -n 'name = ?' db.py
+    bad:
+    - name: escapa aspas na mão e mantém a f-string
+      solve: cd /app/repo && sed -i "s/WHERE name = '{name}'/WHERE name = '{name.replace(chr(39), chr(39)*2)}'/" db.py && grep -q 'chr(39)' db.py
+      undo: cp /app/repo.original/db.py /app/repo/db.py
+    alternatives:
+    - name: parâmetro nomeado (:name)
+      solve: |
+        cd /app/repo
+        python3 - <<'PY'
+        import pathlib
+        p = pathlib.Path('db.py')
+        s = p.read_text()
+        old = '''    query = f"SELECT * FROM users WHERE name = '{name}'"
+            cursor = conn.execute(query)'''
+        assert old in s
+        p.write_text(s.replace(old, '''    cursor = conn.execute("SELECT * FROM users WHERE name = :name", {"name": name})'''))
+        PY
+      undo: cp /app/repo.original/db.py /app/repo/db.py
   fix-eval:
     solve: |
-      cd /app/repo
-      sed -i 's/^    resultado = eval(expressao)$/    import ast\n    resultado = ast.literal_eval(expressao)/' calc.py
-      grep -n literal_eval calc.py
+      cat > /app/repo/calc.py <<'PY'
+      """Calculadora segura: só números e + - * / (e parênteses)."""
+      import ast
+
+
+      def _avaliar(no):
+          if isinstance(no, ast.Expression):
+              return _avaliar(no.body)
+          if isinstance(no, ast.Constant) and type(no.value) in (int, float):
+              return no.value
+          if isinstance(no, ast.UnaryOp) and isinstance(no.op, (ast.UAdd, ast.USub)):
+              v = _avaliar(no.operand)
+              return v if isinstance(no.op, ast.UAdd) else -v
+          if isinstance(no, ast.BinOp):
+              a, b = _avaliar(no.left), _avaliar(no.right)
+              if isinstance(no.op, ast.Add):
+                  return a + b
+              if isinstance(no.op, ast.Sub):
+                  return a - b
+              if isinstance(no.op, ast.Mult):
+                  return a * b
+              if isinstance(no.op, ast.Div):
+                  return a / b
+          raise ValueError("expressão não permitida")
+
+
+      def calcular(expressao):
+          return _avaliar(ast.parse(expressao, mode="eval"))
+      PY
+      cd /app/repo && python3 -c 'from calc import calcular; print(calcular("2+3"))'
+    bad:
+    - name: ast.literal_eval (seguro, mas não faz contas)
+      solve: cd /app/repo && sed -i 's/^    resultado = eval(expressao)$/    import ast\n    resultado = ast.literal_eval(expressao)/' calc.py && grep -q literal_eval calc.py
+      undo: cp /app/repo.original/calc.py /app/repo/calc.py
+    - name: blocklist de '__' e continua usando eval
+      solve: cd /app/repo && sed -i 's/^    resultado = eval(expressao)$/    if "__" in expressao:\n        raise ValueError("proibido")\n    resultado = eval(expressao)/' calc.py && grep -q proibido calc.py
+      undo: cp /app/repo.original/calc.py /app/repo/calc.py
+    alternatives:
+    - name: avaliador de AST com mapa de operadores
+      solve: |
+        cat > /app/repo/calc.py <<'PY'
+        import ast
+        import operator
+
+        OPERADORES = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+                      ast.Div: operator.truediv, ast.USub: operator.neg, ast.UAdd: operator.pos}
+
+
+        def _avaliar(no):
+            if isinstance(no, ast.Constant) and isinstance(no.value, (int, float)) and not isinstance(no.value, bool):
+                return no.value
+            if isinstance(no, ast.BinOp) and type(no.op) in OPERADORES:
+                return OPERADORES[type(no.op)](_avaliar(no.left), _avaliar(no.right))
+            if isinstance(no, ast.UnaryOp) and type(no.op) in OPERADORES:
+                return OPERADORES[type(no.op)](_avaliar(no.operand))
+            raise ValueError(f"não permitido: {type(no).__name__}")
+
+
+        def calcular(expressao):
+            return _avaliar(ast.parse(expressao, mode="eval").body)
+        PY
+      undo: cp /app/repo.original/calc.py /app/repo/calc.py

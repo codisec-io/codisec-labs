@@ -1,7 +1,10 @@
 # Solução de referência usada por scripts/test_lab_validators.py.
 # NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
 # só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
-ready: "curl -sf -o /dev/null 'http://localhost:5000/search?q=x'"
+# bad: soluções erradas que o validador precisa REPROVAR; alternatives:
+# outras soluções corretas que ele precisa APROVAR. Cada uma parte do
+# estado inicial do passo e tem um undo que volta a ele.
+ready: curl -sf -o /dev/null 'http://localhost:5000/search?q=x'
 tasks:
   recon:
     solve: curl -s 'http://localhost:5000/search?q=teste' | tee /app/evidencias/recon.html
@@ -11,3 +14,22 @@ tasks:
     files:
       image/app.py.fixed.reference: /app/app.py
     solve: supervisorctl restart flaskapp
+    bad:
+    - name: 'blocklist: remove a string <script>'
+      solve: |
+        sed -i 's/^    q = request.args.get("q", "")$/    q = request.args.get("q", "").replace("<script>", "").replace("<\/script>", "")/' /app/app.py
+        grep -q 'replace("<script>"' /app/app.py
+        supervisorctl restart flaskapp
+      undo: cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp
+    - name: edita o app.py mas não reinicia o serviço
+      files:
+        image/app.py.fixed.reference: /app/app.py
+      solve: 'true'
+      undo: cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp
+    alternatives:
+    - name: markupsafe.escape na f-string
+      solve: |
+        sed -i 's/^from flask import Flask, request, Response$/from flask import Flask, request, Response\nfrom markupsafe import escape/; s/Resultados para: {q}/Resultados para: {escape(q)}/' /app/app.py
+        grep -q 'escape(q)' /app/app.py
+        supervisorctl restart flaskapp
+      undo: cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp

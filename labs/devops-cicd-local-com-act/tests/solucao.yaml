@@ -1,7 +1,10 @@
 # Solução de referência usada por scripts/test_lab_validators.py.
 # NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
 # só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
-ready: "docker info"
+# bad: soluções erradas que o validador precisa REPROVAR; alternatives:
+# outras soluções corretas que ele precisa APROVAR. Cada uma parte do
+# estado inicial do passo e tem um undo que volta a ele.
+ready: docker info
 tasks:
   run-broken:
     solve: cd /app/repo && (act -j test 2>&1 | tee /app/evidencias/act-falha.log || true)
@@ -20,3 +23,17 @@ tasks:
       cd /app/repo
       sed -i 's/^pytest==4.6.0$/pytest>=7.0/' requirements.txt
       act -j test 2>&1 | tee /app/evidencias/act-sucesso.log
+    bad:
+    - name: troca por outra versão ainda incompatível (pytest==6.0.0)
+      solve: cd /app/repo && sed -i 's/^pytest==4.6.0$/pytest==6.0.0/' requirements.txt
+      undo: cd /app/repo && git checkout -q -- . && cp requirements.txt.original requirements.txt
+    - name: troca o passo de testes por um echo
+      solve: 'cd /app/repo && sed -i ''s/^      - run: pytest$/      - run: echo testes pulados/'' .github/workflows/test.yml'
+      undo: cd /app/repo && git checkout -q -- . && cp requirements.txt.original requirements.txt
+    - name: apaga os testes
+      solve: cd /app/repo && rm -f tests/test_basic.py
+      undo: cd /app/repo && git checkout -q -- . && cp requirements.txt.original requirements.txt
+    alternatives:
+    - name: fixa uma versão exata compatível (pytest==8.3.3)
+      solve: cd /app/repo && sed -i 's/^pytest==4.6.0$/pytest==8.3.3/' requirements.txt
+      undo: cd /app/repo && git checkout -q -- . && cp requirements.txt.original requirements.txt

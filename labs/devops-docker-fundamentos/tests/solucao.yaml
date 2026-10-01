@@ -1,7 +1,10 @@
 # Solução de referência usada por scripts/test_lab_validators.py.
 # NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
 # só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
-ready: "docker info"
+# bad: soluções erradas que o validador precisa REPROVAR; alternatives:
+# outras soluções corretas que ele precisa APROVAR. Cada uma parte do
+# estado inicial do passo e tem um undo que volta a ele.
+ready: docker info
 tasks:
   build:
     solve: cd /app/exemplo && docker build -t meu-app:1.0 .
@@ -17,3 +20,16 @@ tasks:
       docker exec teste2 sh -c 'echo persisto > /dados/arquivo.txt'
       docker rm -f teste2
       docker run --name teste3 -v dados-persistentes:/dados -d meu-app:1.0
+    bad:
+    - name: usa diretório do host (bind mount) em vez de volume
+      solve: |
+        docker rm -f teste1
+        mkdir -p /srv/dados
+        docker run --name teste2 -v /srv/dados:/dados -d meu-app:1.0
+        docker exec teste2 sh -c 'echo persisto > /dados/arquivo.txt'
+        docker rm -f teste2
+        docker run --name teste3 -v /srv/dados:/dados -d meu-app:1.0
+      undo: |
+        docker rm -f teste2 teste3 >/dev/null 2>&1; rm -rf /srv/dados
+        docker run --name teste1 -d meu-app:1.0
+        docker exec teste1 sh -c 'echo oi > /tmp/arquivo.txt'

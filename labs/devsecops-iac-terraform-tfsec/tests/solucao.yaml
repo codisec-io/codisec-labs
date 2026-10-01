@@ -1,6 +1,9 @@
 # Solução de referência usada por scripts/test_lab_validators.py.
 # NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
 # só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
+# bad: soluções erradas que o validador precisa REPROVAR; alternatives:
+# outras soluções corretas que ele precisa APROVAR. Cada uma parte do
+# estado inicial do passo e tem um undo que volta a ele.
 tasks:
   scan:
     solve: cd /app/infra && (tfsec . | tee /app/evidencias/tfsec.txt || true)
@@ -16,7 +19,52 @@ tasks:
         restrict_public_buckets = true
       }
       TF
+    bad:
+    - name: bloqueio parcial (2 dos 4 campos)
+      solve: |
+        cat >> /app/infra/s3.tf <<'TF'
+
+        resource "aws_s3_bucket_public_access_block" "dados" {
+          bucket            = aws_s3_bucket.dados.id
+          block_public_acls = true
+          block_public_policy = true
+        }
+        TF
+      undo: cp /app/infra.original/s3.tf /app/infra/s3.tf
+    alternatives:
+    - name: outro nome de recurso, campos em outra ordem
+      solve: |
+        cat >> /app/infra/s3.tf <<'TF'
+
+        resource "aws_s3_bucket_public_access_block" "bloqueio" {
+          restrict_public_buckets = true
+          ignore_public_acls      = true
+          block_public_policy     = true
+          block_public_acls       = true
+          bucket                  = aws_s3_bucket.dados.id
+        }
+        TF
+      undo: cp /app/infra.original/s3.tf /app/infra/s3.tf
   fix-sg:
     solve: |
       # só o ingress (primeira ocorrência); o egress continua 0.0.0.0/0
       sed -i '0,/cidr_blocks = \["0.0.0.0\/0"\]/s//cidr_blocks = ["10.0.0.0\/16"]/' /app/infra/sg.tf
+    bad:
+    - name: apaga a regra de entrada
+      solve: |
+        python3 - <<'PY'
+        import re
+        p = '/app/infra/sg.tf'
+        s = open(p).read()
+        s = re.sub(r'\n  # VULNER.*?\n  ingress \{.*?\n  \}\n', '\n', s, flags=re.S)
+        assert 'ingress' not in s
+        open(p, 'w').write(s)
+        PY
+      undo: cp /app/infra.original/sg.tf /app/infra/sg.tf
+    - name: troca só a porta, continua aberto ao mundo
+      solve: sed -i 's/= 22$/= 2222/' /app/infra/sg.tf
+      undo: cp /app/infra.original/sg.tf /app/infra/sg.tf
+    alternatives:
+    - name: outra faixa privada (192.168.0.0/24)
+      solve: sed -i '0,/cidr_blocks = \["0.0.0.0\/0"\]/s//cidr_blocks = ["192.168.0.0\/24"]/' /app/infra/sg.tf
+      undo: cp /app/infra.original/sg.tf /app/infra/sg.tf

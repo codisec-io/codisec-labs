@@ -1,7 +1,10 @@
 # Solução de referência usada por scripts/test_lab_validators.py.
 # NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
 # só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
-ready: "curl -s -o /dev/null -X POST http://localhost:5000/login -d user=alice"
+# bad: soluções erradas que o validador precisa REPROVAR; alternatives:
+# outras soluções corretas que ele precisa APROVAR. Cada uma parte do
+# estado inicial do passo e tem um undo que volta a ele.
+ready: curl -s -o /dev/null -X POST http://localhost:5000/login -d user=alice
 tasks:
   recon:
     solve: curl -s -X POST http://localhost:5000/login -d 'user=alice' | tee /app/token.txt
@@ -12,3 +15,21 @@ tasks:
     files:
       image/app.py.fixed.reference: /app/app.py
     solve: supervisorctl restart flaskapp
+    bad:
+    - name: rejeita qualquer token (quebra o login legítimo)
+      solve: |
+        sed -i 's/^def admin():$/def admin():\n    abort(401)/' /app/app.py
+        supervisorctl restart flaskapp
+      undo: cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp
+    - name: edita o app.py mas não reinicia o serviço
+      files:
+        image/app.py.fixed.reference: /app/app.py
+      solve: 'true'
+      undo: cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp
+    alternatives:
+    - name: lista explícita com mais de um algoritmo HMAC
+      solve: |
+        sed -i 's/jwt.decode(token, SECRET_KEY)/jwt.decode(token, SECRET_KEY, algorithms=["HS256", "HS512"])/' /app/app.py
+        grep -q HS512 /app/app.py
+        supervisorctl restart flaskapp
+      undo: cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp

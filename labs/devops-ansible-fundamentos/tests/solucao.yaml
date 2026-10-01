@@ -1,6 +1,9 @@
 # Solução de referência usada por scripts/test_lab_validators.py.
 # NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
 # só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
+# bad: soluções erradas que o validador precisa REPROVAR; alternatives:
+# outras soluções corretas que ele precisa APROVAR. Cada uma parte do
+# estado inicial do passo e tem um undo que volta a ele.
 tasks:
   inventory:
     solve: ansible all -i /app/inventory.ini -m ping | tee /app/evidencias/ping.txt
@@ -16,5 +19,22 @@ tasks:
               state: present
       YML
       ansible-playbook -i /app/inventory.ini /app/playbook.yml
+    bad:
+    - name: instala o htop na mão com apt, sem playbook
+      solve: apt-get install -y htop >/dev/null
+      undo: rm -f /app/playbook.yml; apt-get remove -y htop >/dev/null 2>&1; true
+    alternatives:
+    - name: módulo ansible.builtin.apt em vez de package
+      solve: |
+        cat > /app/playbook.yml <<'YML'
+        - hosts: all
+          tasks:
+            - name: htop via apt
+              ansible.builtin.apt:
+                name: htop
+                state: present
+        YML
+        ansible-playbook -i /app/inventory.ini /app/playbook.yml
+      undo: rm -f /app/playbook.yml; apt-get remove -y htop >/dev/null 2>&1; true
   idempotency:
     solve: ansible-playbook -i /app/inventory.ini /app/playbook.yml | tee /app/evidencias/segunda-execucao.txt

@@ -1,6 +1,9 @@
 # Solução de referência usada por scripts/test_lab_validators.py.
 # NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
 # só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
+# bad: soluções erradas que o validador precisa REPROVAR; alternatives:
+# outras soluções corretas que ele precisa APROVAR. Cada uma parte do
+# estado inicial do passo e tem um undo que volta a ele.
 tasks:
   scan:
     solve: cd /app/repo && (gitleaks detect --source . -v 2>&1 | tee /app/evidencias/gitleaks.txt || true)
@@ -10,6 +13,17 @@ tasks:
       sed -i 's/^AWS_KEY = .*/AWS_KEY = os.environ.get("AWS_KEY")/' config.py
       sed -i '1i import os' config.py
       git commit -qam 'remove hardcoded secret'
+    bad:
+    - name: comenta a linha da chave e commita
+      solve: cd /app/repo && sed -i 's/^AWS_KEY = /# AWS_KEY = /' config.py && git commit -qam 'comenta chave'
+      undo: cd /app/repo && git reset -q --hard $(git rev-list --max-parents=0 HEAD)
+    - name: remove do arquivo mas não commita
+      solve: cd /app/repo && sed -i 's/^AWS_KEY = .*/AWS_KEY = os.environ.get("AWS_KEY")/' config.py && sed -i '1i import os' config.py
+      undo: cd /app/repo && git reset -q --hard $(git rev-list --max-parents=0 HEAD)
+    alternatives:
+    - name: os.getenv em vez de os.environ.get
+      solve: cd /app/repo && sed -i 's/^AWS_KEY = .*/AWS_KEY = os.getenv("AWS_KEY")/' config.py && sed -i '1i import os' config.py && git commit -qam 'chave via ambiente'
+      undo: cd /app/repo && git reset -q --hard $(git rev-list --max-parents=0 HEAD)
   understand-history:
     solve: |
       gitleaks detect --source /app/repo -v 2>&1 | tee /app/evidencias/historico.txt || true

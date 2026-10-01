@@ -6,9 +6,13 @@ Para cada lab e cada passo (task), na ordem do lab.yaml:
   (a) estado inicial do passo — os passos anteriores já resolvidos, este
       não — `codisec lab validate <lab> <passo>` precisa FALHAR, com a
       mensagem de erro do passo;
-  (b) aplica a solução real do passo dentro do container (comandos e
-      arquivos de labs/<lab>/tests/solucao.yaml) e o validador precisa
-      PASSAR.
+  (b) cada solução RUIM (`bad` em labs/<lab>/tests/solucao.yaml) aplicada
+      a partir do estado inicial precisa FALHAR; cada solução ALTERNATIVA
+      válida (`alternatives`) precisa PASSAR. Cada uma tem `undo`, e a
+      suíte confere que o undo voltou ao estado inicial;
+  (c) aplica a solução real do passo e o validador precisa PASSAR.
+Com todos os passos resolvidos, roda `codisec lab reset <lab>` dentro do
+lab (recovery.reset_command) e TODOS os passos precisam voltar a falhar.
 
 O validador roda exatamente como o aluno rodaria dentro do lab: o
 binário `codisec` atual (dist/codisec-linux-<arch>, gerado por
@@ -46,6 +50,24 @@ CLI_BIN = ROOT / "dist" / f"codisec-linux-{ARCH}"
 
 
 @dataclass
+class Case:
+    """Uma variante aplicada a partir do estado inicial do passo."""
+    name: str
+    expect_pass: bool
+    exit: int | None = None
+    out: str = ""
+    apply_out: str = ""
+    undo_ok: bool = True
+    undo_out: str = ""
+
+    @property
+    def ok(self) -> bool:
+        passed = self.exit == 0 and "✓" in self.out
+        failed = self.exit not in (None, 0) and "✗" in self.out
+        return self.undo_ok and (passed if self.expect_pass else failed)
+
+
+@dataclass
 class StepResult:
     task: str
     initial_exit: int | None = None
@@ -54,6 +76,10 @@ class StepResult:
     solve_out: str = ""
     solved_exit: int | None = None
     solved_out: str = ""
+    bad: list[Case] = field(default_factory=list)
+    alternatives: list[Case] = field(default_factory=list)
+    after_reset_exit: int | None = None
+    after_reset_out: str = ""
 
     @property
     def initial_fails(self) -> bool:
@@ -63,12 +89,23 @@ class StepResult:
     def solved_passes(self) -> bool:
         return self.solved_exit == 0 and "✓" in self.solved_out
 
+    @property
+    def reset_fails(self) -> bool:
+        return self.after_reset_exit not in (None, 0) and "✗" in self.after_reset_out
+
+    @property
+    def green(self) -> bool:
+        return (self.initial_fails and self.solved_passes and self.reset_fails
+                and all(c.ok for c in self.bad + self.alternatives))
+
 
 @dataclass
 class LabResult:
     lab: str
     steps: list[StepResult] = field(default_factory=list)
     error: str = ""
+    reset_exit: int | None = None
+    reset_out: str = ""
 
 
 def sh(args: list[str], timeout: int = 900, input_: str | None = None) -> tuple[int, str]:
@@ -148,27 +185,50 @@ def _run_lab(lab_id: str) -> LabResult:
                     return res
                 time.sleep(2)
 
+        def apply(spec: dict) -> tuple[int, str]:
+            """Copia files e roda solve (bash -e, em /app) dentro do container."""
+            for src, dst in (spec.get("files") or {}).items():
+                code, out = sh(["docker", "cp", str(lab_dir / src), f"{name}:{dst}"])
+                if code != 0:
+                    return code, out
+            return sh(["docker", "exec", "-i", "-w", "/app", name, "bash", "-e", "-s"],
+                      input_=spec.get("solve", "true"))
+
+        def validate(tid: str) -> tuple[int, str]:
+            return sh(["docker", "exec", name, "codisec", "lab", "validate", lab_id, tid])
+
         tasks_sol = sol.get("tasks") or {}
         for task in lab["tasks"]:
             tid = task["id"]
             step = StepResult(tid)
             res.steps.append(step)
-            validate = ["docker", "exec", name, "codisec", "lab", "validate", lab_id, tid]
-
-            step.initial_exit, step.initial_out = sh(validate)
-
             t_sol = tasks_sol.get(tid) or {}
-            for src, dst in (t_sol.get("files") or {}).items():
-                code, out = sh(["docker", "cp", str(lab_dir / src), f"{name}:{dst}"])
-                if code != 0:
-                    step.solve_exit, step.solve_out = code, out
-                    break
-            else:
-                script = t_sol.get("solve", "true")
-                step.solve_exit, step.solve_out = sh(
-                    ["docker", "exec", "-i", "-w", "/app", name, "bash", "-e", "-s"], input_=script)
 
-            step.solved_exit, step.solved_out = sh(validate)
+            step.initial_exit, step.initial_out = validate(tid)
+
+            # Variantes a partir do estado inicial do passo: soluções ruins
+            # precisam FALHAR, alternativas válidas precisam PASSAR. O undo
+            # volta ao estado inicial — conferido validando de novo.
+            for kind, expect in (("bad", False), ("alternatives", True)):
+                for spec in t_sol.get(kind) or []:
+                    case = Case(spec["name"], expect)
+                    _, case.apply_out = apply(spec)
+                    case.exit, case.out = validate(tid)
+                    _, case.undo_out = apply({"solve": spec.get("undo", "true")})
+                    code, out = validate(tid)
+                    case.undo_ok = code != 0
+                    if not case.undo_ok:
+                        case.undo_out += "\n[undo não voltou ao estado inicial]\n" + out
+                    (step.bad if kind == "bad" else step.alternatives).append(case)
+
+            step.solve_exit, step.solve_out = apply(t_sol)
+            step.solved_exit, step.solved_out = validate(tid)
+
+        # Reset dentro do lab (recovery.reset_command) com tudo resolvido:
+        # todos os passos precisam voltar a falhar.
+        res.reset_exit, res.reset_out = sh(["docker", "exec", name, "codisec", "lab", "reset", lab_id])
+        for step in res.steps:
+            step.after_reset_exit, step.after_reset_out = validate(step.task)
     finally:
         sh(["docker", "rm", "-f", name])
     return res
@@ -176,6 +236,13 @@ def _run_lab(lab_id: str) -> LabResult:
 
 def cell(ok: bool) -> str:
     return "🟢 sim" if ok else "🔴 NÃO"
+
+
+def cases_cell(cases: list[Case]) -> str:
+    if not cases:
+        return "—"
+    good = sum(c.ok for c in cases)
+    return f"{'🟢' if good == len(cases) else '🔴'} {good}/{len(cases)}"
 
 
 def main() -> int:
@@ -194,32 +261,44 @@ def main() -> int:
         results = list(ex.map(run_lab, lab_ids))
 
     all_green = True
-    print("| lab | passo | inicial falha? | resolvido passa? |")
-    print("|---|---|---|---|")
+    print("| lab | passo | inicial falha? | ruins falham? | alternativas passam? | resolvido passa? | reset volta a falhar? |")
+    print("|---|---|---|---|---|---|---|")
     for r in results:
         if r.error:
             all_green = False
-            print(f"| {r.lab} | — | 🔴 erro | {r.error} |")
+            print(f"| {r.lab} | — | 🔴 erro | | | | {r.error} |")
             continue
         for s in r.steps:
-            all_green &= s.initial_fails and s.solved_passes
-            print(f"| {r.lab} | {s.task} | {cell(s.initial_fails)} | {cell(s.solved_passes)} |")
+            all_green &= s.green
+            print(f"| {r.lab} | {s.task} | {cell(s.initial_fails)} | {cases_cell(s.bad)} | "
+                  f"{cases_cell(s.alternatives)} | {cell(s.solved_passes)} | {cell(s.reset_fails)} |")
 
     details = []
     for r in results:
+        if r.reset_exit not in (None, 0):
+            details.append(f"\n--- {r.lab} / reset (exit {r.reset_exit}): {r.reset_out.strip()[-400:]}")
         for s in r.steps:
-            if not (s.initial_fails and s.solved_passes):
-                details.append(
-                    f"\n--- {r.lab} / {s.task}\n"
-                    f"  inicial  (exit {s.initial_exit}): {s.initial_out.strip()[-400:]}\n"
-                    f"  solução  (exit {s.solve_exit}): {s.solve_out.strip()[-400:]}\n"
-                    f"  resolvido(exit {s.solved_exit}): {s.solved_out.strip()[-400:]}")
+            if s.green:
+                continue
+            lines = [f"\n--- {r.lab} / {s.task}"]
+            if not s.initial_fails:
+                lines.append(f"  inicial  (exit {s.initial_exit}): {s.initial_out.strip()[-400:]}")
+            for c in s.bad + s.alternatives:
+                if not c.ok:
+                    lines.append(f"  {'alternativa' if c.expect_pass else 'ruim'} \"{c.name}\" (exit {c.exit}): "
+                                 f"{c.out.strip()[-400:]}\n    aplicar: {c.apply_out.strip()[-300:]}\n    undo: {c.undo_out.strip()[-300:]}")
+            if not s.solved_passes:
+                lines.append(f"  solução  (exit {s.solve_exit}): {s.solve_out.strip()[-400:]}")
+                lines.append(f"  resolvido(exit {s.solved_exit}): {s.solved_out.strip()[-400:]}")
+            if not s.reset_fails:
+                lines.append(f"  após reset (exit {s.after_reset_exit}): {s.after_reset_out.strip()[-400:]}")
+            details.append("\n".join(lines))
     if details:
         print("\nDetalhes das células vermelhas:", *details, sep="\n")
 
     if args.json:
-        args.json.write_text(json.dumps([r.__dict__ | {"steps": [s.__dict__ for s in r.steps]} for r in results],
-                                        ensure_ascii=False, indent=2, default=str))
+        from dataclasses import asdict
+        args.json.write_text(json.dumps([asdict(r) for r in results], ensure_ascii=False, indent=2, default=str))
     return 0 if all_green else 1
 
 

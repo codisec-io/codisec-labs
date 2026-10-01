@@ -1,7 +1,10 @@
 # Solução de referência usada por scripts/test_lab_validators.py.
 # NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
 # só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
-ready: "curl -sf -o /dev/null http://169.254.169.254:8080/ || curl -s -o /dev/null http://localhost:5000/"
+# bad: soluções erradas que o validador precisa REPROVAR; alternatives:
+# outras soluções corretas que ele precisa APROVAR. Cada uma parte do
+# estado inicial do passo e tem um undo que volta a ele.
+ready: curl -sf -o /dev/null http://169.254.169.254:8080/ || curl -s -o /dev/null http://localhost:5000/
 tasks:
   recon:
     solve: |
@@ -13,3 +16,28 @@ tasks:
     files:
       image/app.py.fixed.reference: /app/app.py
     solve: supervisorctl restart flaskapp
+    bad:
+    - name: blocklist por texto do IP de metadados
+      solve: |
+        sed -i 's/^        resp = requests.get(url, timeout=5)$/        if "169.254.169.254" in url:\n            abort(403)\n        resp = requests.get(url, timeout=5)/' /app/app.py
+        grep -q '"169.254.169.254" in url' /app/app.py
+        supervisorctl restart flaskapp
+      undo: cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp
+    - name: bloqueia qualquer URL (quebra o uso legítimo)
+      solve: |
+        sed -i 's/^def preview():$/def preview():\n    abort(403)/' /app/app.py
+        supervisorctl restart flaskapp
+      undo: cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp
+    - name: edita o app.py mas não reinicia o serviço
+      files:
+        image/app.py.fixed.reference: /app/app.py
+      solve: 'true'
+      undo: cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp
+    alternatives:
+    - name: allowlist com um único host
+      files:
+        image/app.py.fixed.reference: /app/app.py
+      solve: |
+        sed -i 's/^ALLOWED_HOSTS = .*/ALLOWED_HOSTS = {"example.com"}/' /app/app.py
+        supervisorctl restart flaskapp
+      undo: cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp
