@@ -2,12 +2,27 @@ id: appsec-xss-reflexivo
 title: "XSS Refletido — Injeção de Script via Parâmetro de Busca"
 category: appsec
 difficulty: beginner
-duration: 25m
+duration: 35m
 publicado: false
 description: >
-  Um campo de busca reflete o termo digitado direto na página, sem
-  sanitização. Explore o XSS refletido (OWASP Top 10 - A03 Injection) e
-  corrija com escaping de saída.
+  A busca do site devolve na página exatamente o que a pessoa digitou. Você
+  investiga o que isso permite (XSS refletido, OWASP Top 10 - A03
+  Injection), confirma no ambiente de testes e corrige com escaping de
+  saída, sem quebrar a busca normal.
+story: |
+  A Codisec Cloud tem uma loja virtual com busca de produtos. Um colega de
+  design colou no grupo da equipe o link de uma busca com um termo
+  estranho, e a página saiu com a formatação toda quebrada: o texto
+  digitado virou pedaço do próprio layout. Ninguém soube dizer se aquilo
+  era só feio ou se era um problema de segurança.
+
+  A líder de engenharia pediu que você olhasse a página de resultados no
+  ambiente de testes, dissesse o que está acontecendo — com evidência — e
+  corrigisse no servidor, sem quebrar a busca de quem usa o site
+  normalmente.
+
+  Aqui, o "servidor" é o próprio container do lab: nada do que você fizer
+  sai dele.
 image: ghcr.io/codisec-io/lab-flask-xss:latest
 tags: [xss, owasp-top10, injection, flask]
 maintainers:
@@ -17,18 +32,43 @@ exposed_ports: [5000]
 tasks:
   - id: recon
     title: "1. Entenda o endpoint de busca"
+    objective: |
+      Guardar a página de resultados de uma busca comum, para ter um ponto
+      de comparação antes de investigar.
     theory: |
-      GET /search?q=termo devolve uma página HTML com "Resultados para:
-      termo". Se "termo" for inserido no HTML sem escaping, qualquer tag
-      ou script dentro dele é interpretado pelo navegador de quem abrir
-      esse link — não pelo servidor.
+      A busca responde a `GET /search?q=termo` com uma página HTML que diz
+      "Resultados para: termo". Uma página que repete o que a pessoa digitou
+      está refletindo a entrada do usuário dentro do HTML. Isso é normal e
+      útil, mas é também onde uma falha de segurança pode existir.
+
+      Primeiro observe o comportamento esperado: onde, no HTML devolvido,
+      aparece o termo que você mandou?
     steps:
-      - "Rode: `curl -s 'http://localhost:5000/search?q=teste' | tee /app/evidencias/recon.html` — o `tee` mostra a resposta na tela e guarda uma cópia em `/app/evidencias/`, que é o que o validador confere."
-      - "Observe que o valor 'teste' aparece dentro do HTML retornado, sem nenhum tratamento."
+      - >-
+        Onde: no terminal do lab (aberto por `codisec lab start
+        appsec-xss-reflexivo`), como root, em qualquer pasta. A aplicação
+        roda dentro deste mesmo container, na porta 5000.
+      - >-
+        Peça uma busca com `curl -s`. O endereço tem a forma
+        `http://localhost:5000/search?q=<termo>`; use uma palavra comum como
+        termo (por exemplo, `teste`). Coloque o endereço entre aspas simples,
+        porque o `?` tem significado especial no terminal.
+      - >-
+        Guarde a página sem perdê-la da tela: termine o comando com
+        `| tee /app/evidencias/recon.html`. O `tee` mostra a saída e salva
+        uma cópia — é ela que o validador confere.
+      - >-
+        Leia o HTML que voltou: em que parte da página o termo aparece? Algum
+        tratamento foi feito nele?
     hints:
-    - Pesquise um termo qualquer e veja ONDE ele aparece no HTML devolvido. O servidor responde em localhost:5000.
-    - Use `curl -s` no endpoint `/search?q=<termo>` e guarde o HTML com `tee` em /app/evidencias/recon.html.
-    - '`curl -s ''http://localhost:5000/search?q=teste'' | tee /app/evidencias/recon.html`'
+      - >-
+        Pesquise um termo qualquer e veja ONDE ele aparece no HTML
+        devolvido. O servidor responde em localhost:5000.
+      - >-
+        Use `curl -s` no endpoint `/search?q=<termo>` e guarde o HTML com
+        `tee` em /app/evidencias/recon.html.
+      - >-
+        `curl -s 'http://localhost:5000/search?q=teste' | tee /app/evidencias/recon.html`
     validation:
       checks:
       - description: evidência /app/evidencias/recon.html salva
@@ -42,18 +82,44 @@ tasks:
 
   - id: exploit
     title: "2. Explore o XSS"
+    objective: |
+      Descobrir se a página trata o termo digitado como texto ou como código
+      HTML, e guardar a evidência.
     theory: |
-      Se em vez de um termo comum você injetar uma tag <script>, o
-      servidor devolve ela dentro do HTML tal como está, e o navegador a
-      executa. Na vida real, um atacante manda esse link pra vítima
-      (phishing) e o script roda no contexto da sessão dela.
+      XSS refletido (Cross-Site Scripting) acontece quando o servidor devolve
+      a entrada do usuário dentro do HTML sem codificá-la. O navegador não
+      sabe o que foi digitado pela pessoa e o que é código da página, então
+      interpreta uma marcação digitada como HTML de verdade — inclusive uma
+      tag de script.
+
+      Na vida real, quem se aproveita disso manda o link para uma vítima
+      (phishing) e o script roda no navegador dela, no contexto da sessão
+      dela. Neste lab você só confirma o comportamento: ver a tag voltar
+      intacta na página.
     steps:
-      - "Rode: `curl -s 'http://localhost:5000/search?q=<script>alert(1)</script>' | tee /app/evidencias/exploit.html`"
-      - "Confirme que a tag <script> aparece intacta na resposta, sem ser escapada para &lt;script&gt;."
+      - >-
+        Onde: no terminal do lab, só contra a aplicação deste lab.
+      - >-
+        Repita a busca do passo 1, mas use como termo uma tag de script de
+        teste que apenas mostra um aviso na tela (o clássico `alert(1)`). O
+        validador espera encontrar a tag `<script>` logo depois de
+        "Resultados para:". Mantenha o endereço entre aspas simples.
+      - >-
+        Guarde a resposta em `/app/evidencias/exploit.html` com `| tee`, como
+        no passo 1.
+      - >-
+        Leia o HTML salvo: a tag voltou intacta ou escapada (`&lt;`)? O
+        `curl` não executa o script, mas um navegador executaria.
     hints:
-    - Se o termo volta para a página do jeito que você mandou, o que acontece se o termo for HTML — por exemplo, uma tag de script?
-    - Mande no parâmetro `q` uma tag `<script>` e guarde a resposta em /app/evidencias/exploit.html. Confira se a tag volta intacta ou escapada (&lt;).
-    - '`curl -s ''http://localhost:5000/search?q=<script>alert(1)</script>'' | tee /app/evidencias/exploit.html`'
+      - >-
+        Se o termo volta para a página do jeito que você mandou, o que
+        acontece se o termo for HTML — por exemplo, uma tag de script?
+      - >-
+        Mande no parâmetro `q` uma tag `<script>` e guarde a resposta em
+        /app/evidencias/exploit.html. Confira se a tag volta intacta ou
+        escapada (&lt;).
+      - >-
+        `curl -s 'http://localhost:5000/search?q=<script>alert(1)</script>' | tee /app/evidencias/exploit.html`
     validation:
       checks:
       - description: evidência /app/evidencias/exploit.html salva
@@ -67,21 +133,61 @@ tasks:
 
   - id: fix
     title: "3. Corrija com escaping de saída"
+    objective: |
+      A busca comum continua mostrando o termo digitado, mas qualquer
+      marcação HTML digitada volta como texto, sem ser interpretada. O
+      serviço precisa continuar de pé depois da mudança.
     theory: |
-      A defesa correta contra XSS refletido é escapar (não filtrar por
-      blocklist) tudo que vem do usuário antes de inserir no HTML —
-      transformando < em &lt;, > em &gt;, etc. Frameworks modernos (Jinja2,
-      React) fazem isso por padrão quando você usa a sintaxe certa; o bug
-      geralmente vem de alguém usar uma função "raw"/"unsafe" por engano.
+      A defesa correta contra XSS refletido é escapar tudo que vem do
+      usuário antes de inseri-lo no HTML: transformar `<` em `&lt;`, `>` em
+      `&gt;` e assim por diante, para o navegador exibir como texto. Tentar
+      proibir palavras ou tags (uma lista de bloqueio) costuma falhar, porque
+      há muitas formas de escrever a mesma coisa.
+
+      Frameworks de template fazem esse escape sozinhos quando usados do
+      jeito certo; o bug geralmente vem de um texto montado à mão ou de uma
+      função "raw"/"unsafe" usada por engano.
     steps:
-      - "Edite `/app/app.py` com `nano /app/app.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
-      - "Troque a função que monta o HTML manualmente (`f-string` ou concatenação) por `render_template_string` com `{{ q }}` do Jinja2, que escapa automaticamente — ou aplique `markupsafe.escape(q)` antes de inserir no HTML."
-      - "Reinicie com `supervisorctl restart flaskapp`."
+      - >-
+        Onde: no terminal do lab, como root. O código está em `/app/app.py`;
+        abra com `nano /app/app.py` (salve com Ctrl+O e Enter, saia com
+        Ctrl+X).
+      - >-
+        Encontre a função da rota `/search` e veja como o termo entra na
+        página: o que acontece com ele no caminho até o HTML?
+      - >-
+        O serviço só lê o código novo depois de reiniciado:
+        `supervisorctl restart flaskapp` (leva alguns segundos).
+      - >-
+        Se o serviço não subir, não adivinhe: `supervisorctl status` mostra
+        o estado do `flaskapp`, e o programa escreve a saída em algum lugar —
+        descubra onde lendo a configuração dele, no diretório do supervisor
+        em `/etc`.
+      - >-
+        Confira os dois lados repetindo as buscas dos passos 1 e 2: o termo
+        comum continua aparecendo, e a tag deve voltar escapada
+        (`&lt;script&gt;`) no HTML.
     break_again_command: "cp /app/app.py.vulnerable /app/app.py && supervisorctl restart flaskapp"
     hints:
-    - 'A defesa é escapar a saída: tudo que vem do usuário vira texto antes de entrar no HTML. Frameworks de template fazem isso sozinhos quando usados do jeito certo. Depois de editar, reinicie o serviço. Se o serviço não subir depois de reiniciar, não adivinhe: todo programa gerenciado pelo supervisor escreve a saída em algum lugar. Descubra onde lendo a configuração dele (`supervisorctl status` mostra o estado; os arquivos de configuração ficam no diretório do supervisor em /etc).'
-    - Em /app/app.py, a função da rota `/search` monta o HTML com f-string. O Flask tem `render_template_string` (Jinja2), que escapa variáveis em `{{ }}`; outra opção é `markupsafe.escape`. Reinicie com `supervisorctl restart flaskapp`.
-    - 'Troque a f-string por um template com `{{ q }}` renderizado via `render_template_string(TEMPLATE, q=q)` (importe de flask), ou aplique `escape(q)` antes de inserir. Confira com o curl do passo 2: a tag deve voltar como `&lt;script&gt;`.'
+      - >-
+        A defesa é escapar a saída: tudo que vem do usuário vira texto antes
+        de entrar no HTML. Frameworks de template fazem isso sozinhos quando
+        usados do jeito certo. Depois de editar, reinicie o serviço. Se o
+        serviço não subir depois de reiniciar, não adivinhe: todo programa
+        gerenciado pelo supervisor escreve a saída em algum lugar. Descubra
+        onde lendo a configuração dele (`supervisorctl status` mostra o
+        estado; os arquivos de configuração ficam no diretório do supervisor
+        em /etc).
+      - >-
+        Em /app/app.py, a função da rota `/search` monta o HTML com f-string.
+        O Flask tem `render_template_string` (Jinja2), que escapa variáveis em
+        `{{ }}`; outra opção é `markupsafe.escape`. Reinicie com
+        `supervisorctl restart flaskapp`.
+      - >-
+        Troque a f-string por um template com `{{ q }}` renderizado via
+        `render_template_string(TEMPLATE, q=q)` (importe de flask), ou aplique
+        `escape(q)` antes de inserir. Confira com o curl do passo 2: a tag
+        deve voltar como `&lt;script&gt;`.
     validation:
       checks:
       - description: serviço flaskapp rodando no supervisor
@@ -98,7 +204,7 @@ tasks:
         expected_exit_code: 1
         missing: a tag ainda é refletida sem escaping.
       success_message: Corrigido! A tag agora aparece escapada (&lt;script&gt;) em vez de ser interpretada.
-      error_message: A correção ainda não está completa. Revise como o termo é inserido no HTML e reinicie o serviço.
+      error_message: A correção ainda não está completa. Se você proibiu palavras ou tags, tente escapar a saída em vez disso; depois reinicie o serviço.
 
 recovery:
   reset_command: "cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp && rm -rf /app/evidencias && mkdir -p /app/evidencias"
