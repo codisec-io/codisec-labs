@@ -3,6 +3,7 @@ title: "IDOR em API REST — Acesso Indevido a Dados de Terceiros"
 category: appsec
 difficulty: beginner
 duration: 30m
+publicado: false
 description: >
   Explore uma API Flask vulnerável a IDOR (Insecure Direct Object Reference,
   OWASP Top 10 - A01 Broken Access Control), confirme a exploração e depois

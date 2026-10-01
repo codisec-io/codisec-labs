@@ -23,7 +23,7 @@
 // alguma coisa se TODOS os labs forem válidos — um catálogo
 // parcial/quebrado é pior que nenhum catálogo.
 
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { withLegacyCompat } from './legacy-compat.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -130,7 +130,15 @@ function main() {
     process.exit(1);
   }
 
-  const labs = results.map((r) => r.data).sort((a, b) => a.id.localeCompare(b.id));
+  // publicado: false (lab em revisão) fica fora do catálogo e do site —
+  // e um labs/<id>.json de um build anterior é apagado, pra não sobrar
+  // publicado por engano em public/.
+  const hidden = results.map((r) => r.data).filter((l) => l.publicado === false).map((l) => l.id).sort();
+  for (const id of hidden) rmSync(join(LABS_JSON_DIR, `${id}.json`), { force: true });
+  const labs = results
+    .map((r) => r.data)
+    .filter((l) => l.publicado !== false)
+    .sort((a, b) => a.id.localeCompare(b.id));
 
   mkdirSync(PUBLIC_DIR, { recursive: true });
   mkdirSync(LABS_JSON_DIR, { recursive: true });
@@ -158,6 +166,9 @@ function main() {
   }
 
   console.log(`✅ Catálogo gerado: ${labs.length} labs.`);
+  if (hidden.length > 0) {
+    console.log(`   ⏸️  ${hidden.length} lab(s) com publicado: false (fora do catálogo e do site): ${hidden.join(', ')}`);
+  }
   console.log('   public/catalog.json');
   console.log(`   public/labs/<id>.json (${labs.length} arquivos)`);
 

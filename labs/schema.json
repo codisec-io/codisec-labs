@@ -238,6 +238,11 @@
       "type": "string",
       "minLength": 40,
       "description": "História do caso: quem pediu, o que quebrou, qual o impacto. Parágrafos separados por linha em branco; aceita `código` e blocos ```."
+    },
+    "publicado": {
+      "type": "boolean",
+      "default": true,
+      "description": "Se false, o lab não entra no catálogo (catalog.json, labs/<id>.json) nem no site — útil para labs em revisão. A suíte de validadores continua rodando nele."
     }
   }
 }

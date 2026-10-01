@@ -48,7 +48,7 @@ jobs:
 
       - name: Testar páginas dos labs (blocos copiáveis, saídas esperadas, pistas fora do HTML)
         working-directory: site
-        run: npm run test:pages && npm run test:compat
+        run: npm run test:pages && npm run test:compat && npm run test:publicado
 
       - name: Deploy no Cloudflare Pages
         uses: cloudflare/pages-action@v1

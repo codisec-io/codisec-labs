@@ -15,7 +15,8 @@
     "preview": "astro preview",
     "astro": "astro",
     "test:pages": "node --test scripts/test-lab-pages.mjs",
-    "test:compat": "node --test scripts/test-legacy-compat.mjs"
+    "test:compat": "node --test scripts/test-legacy-compat.mjs",
+    "test:publicado": "node --test scripts/test-publicado.mjs"
   },
   "dependencies": {
     "@astrojs/rss": "^4.0.19",

@@ -1,5 +1,6 @@
 ---
-import { getCollection, type CollectionEntry } from 'astro:content';
+import { getPublishedLabs } from '../../lib/labs';
+import type { CollectionEntry } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import CopyButton from '../../components/CopyButton.astro';
 import { renderBlockMarkdown, renderInlineMarkdown } from '../../lib/inlineMarkdown';
@@ -13,7 +14,7 @@ import {
 } from '../../lib/validatorOutput';
 
 export async function getStaticPaths() {
-  const labs = await getCollection('labs');
+  const labs = await getPublishedLabs();
   return labs.map((lab) => ({
     params: { id: lab.data.id },
     props: { lab },

@@ -17,7 +17,9 @@ const SITE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LABS = join(SITE, '..', 'labs');
 const JSON_DIR = join(SITE, 'public', 'labs');
 
-const ids = readdirSync(LABS).filter((d) => existsSync(join(LABS, d, 'lab.yaml'))).sort();
+const ids = readdirSync(LABS).filter((d) => existsSync(join(LABS, d, 'lab.yaml')))
+  .filter((d) => loadYaml(readFileSync(join(LABS, d, 'lab.yaml'), 'utf-8')).publicado !== false)
+  .sort();
 
 for (const id of ids) {
   const yaml = loadYaml(readFileSync(join(LABS, id, 'lab.yaml'), 'utf-8'));

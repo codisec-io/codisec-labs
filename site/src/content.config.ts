@@ -58,6 +58,7 @@ const labs = defineCollection({
     story: z.string().optional(),
     image: z.string(),
     hostname: z.string().optional(),
+    publicado: z.boolean().default(true),
     requires_privileged: z.boolean().default(false),
     required_capabilities: z.array(z.string()).default([]),
     tags: z.array(z.string()).default([]),

@@ -1,4 +1,5 @@
 ---
+import { getPublishedLabs } from '../lib/labs';
 import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import TerminalHero from '../components/TerminalHero.astro';
@@ -10,7 +11,7 @@ const recentPosts = allPosts
   .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
   .slice(0, 3);
 
-const allLabs = await getCollection('labs');
+const allLabs = await getPublishedLabs();
 const featuredIds = [
   'appsec-idor-api',
   'appsec-ssrf-basics',

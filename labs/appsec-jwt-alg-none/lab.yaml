@@ -3,6 +3,7 @@ title: "JWT Inseguro — Forjando Token com alg=none"
 category: appsec
 difficulty: intermediate
 duration: 40m
+publicado: false
 description: >
   Uma API aceita JWT sem validar explicitamente o algoritmo de
   assinatura. Explore o ataque clássico alg=none (forjar um token sem

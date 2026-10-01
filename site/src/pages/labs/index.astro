@@ -1,9 +1,9 @@
 ---
-import { getCollection } from 'astro:content';
+import { getPublishedLabs } from '../../lib/labs';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import LabCard from '../../components/LabCard.astro';
 
-const allLabs = (await getCollection('labs')).sort((a, b) =>
+const allLabs = (await getPublishedLabs()).sort((a, b) =>
   a.data.id.localeCompare(b.data.id)
 );
 

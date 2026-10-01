@@ -3,6 +3,7 @@ title: "SSRF — Server-Side Request Forgery em Serviço de Preview de URL"
 category: appsec
 difficulty: intermediate
 duration: 40m
+publicado: false
 description: >
   Um endpoint que "gera preview de links" faz uma requisição HTTP no
   servidor para a URL que o usuário informa. Explore como isso permite

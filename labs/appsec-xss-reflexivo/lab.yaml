@@ -3,6 +3,7 @@ title: "XSS Refletido — Injeção de Script via Parâmetro de Busca"
 category: appsec
 difficulty: beginner
 duration: 25m
+publicado: false
 description: >
   Um campo de busca reflete o termo digitado direto na página, sem
   sanitização. Explore o XSS refletido (OWASP Top 10 - A03 Injection) e

@@ -24,7 +24,9 @@ const unescape = (s) =>
 const copyCommands = (html) =>
   [...html.matchAll(/class="copy-btn"[^>]*data-command="([^"]*)"/g)].map((m) => unescape(m[1]));
 
-const labIds = readdirSync(LABS).filter((d) => existsSync(join(LABS, d, 'lab.yaml'))).sort();
+const labIds = readdirSync(LABS).filter((d) => existsSync(join(LABS, d, 'lab.yaml')))
+  .filter((d) => loadYaml(readFileSync(join(LABS, d, 'lab.yaml'), 'utf-8')).publicado !== false)
+  .sort();
 
 test('existe pelo menos um lab', () => assert.ok(labIds.length > 0));
 
