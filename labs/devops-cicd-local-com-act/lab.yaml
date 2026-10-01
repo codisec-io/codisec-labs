@@ -27,7 +27,7 @@ tasks:
       muito mais rápido que fazer push e esperar.
     steps:
       - "Vá para `cd /app/repo`"
-      - "Rode: `act -j test`"
+      - "Rode: `act -j test` — a primeira execução pode levar até 3 minutos (o act baixa a imagem do runner e o Python do workflow); as seguintes são mais rápidas."
       - "Leia a saída: o job 'test' falha em algum ponto — identifique qual comando falhou."
     validation:
       command: "cd /app/repo && act -j test 2>&1 | grep -qi 'failure'"
@@ -59,9 +59,9 @@ tasks:
       um ciclo de CI da nuvem (e antes de travar o pipeline pros seus
       colegas de time).
     steps:
-      - "Edite `/app/repo/requirements.txt` com `vi /app/repo/requirements.txt`."
+      - "Edite `/app/repo/requirements.txt` com `nano /app/repo/requirements.txt` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Troque `pytest==4.6.0` por `pytest>=7.0`."
-      - "Rode `act -j test` de novo."
+      - "Rode `act -j test` de novo (pode levar até 3 minutos)."
     break_again_command: "cp /app/repo/requirements.txt.vulnerable /app/repo/requirements.txt"
     validation:
       command: "cd /app/repo && act -j test 2>&1 | grep -qi 'success'"

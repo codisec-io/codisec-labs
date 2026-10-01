@@ -27,7 +27,7 @@ tasks:
       alvo é tudo que veio de fora — a imagem base e as dependências do
       sistema.
     steps:
-      - "Rode: `trivy image app-vulneravel:old --severity HIGH,CRITICAL`"
+      - "Rode: `trivy image app-vulneravel:old --severity HIGH,CRITICAL` — a primeira execução pode levar até 1 minuto, porque o trivy baixa o banco de CVEs (precisa de internet)."
       - "Leia a saída: cada linha mostra o pacote, a versão instalada, a versão corrigida e o ID da CVE."
     validation:
       command: "trivy image app-vulneravel:old --severity HIGH,CRITICAL 2>&1 | grep -qi CVE"
@@ -66,7 +66,7 @@ tasks:
       insufficient"). Por isso comparar contagem total de CVEs entre
       versão antiga e nova não é uma métrica confiável aqui.
     steps:
-      - "Edite `/app/Dockerfile` com `vi /app/Dockerfile`."
+      - "Edite `/app/Dockerfile` com `nano /app/Dockerfile` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Troque a primeira linha `FROM debian:9` por `FROM debian:12-slim` (ou `FROM python:3.12-slim` se a imagem for baseada em Python)."
       - "Reconstrua: `docker build -t app-vulneravel:new /app`"
       - "Rode o scan na nova imagem: `trivy image app-vulneravel:new --severity CRITICAL --format json | grep -c VulnerabilityID`"

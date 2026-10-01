@@ -36,7 +36,7 @@ tasks:
       passo. `ansible.builtin.package` garante que o pacote está
       instalado — se já estiver, o Ansible não faz nada (idempotência).
     steps:
-      - "Crie `/app/playbook.yml` com `vi /app/playbook.yml`."
+      - "Crie `/app/playbook.yml` com `nano /app/playbook.yml` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Adicione: um play com `hosts: all`, e uma task usando o módulo `ansible.builtin.package` com `name: htop` e `state: present`."
       - "Rode: `ansible-playbook -i /app/inventory.ini /app/playbook.yml`"
     validation:

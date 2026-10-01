@@ -37,7 +37,7 @@ tasks:
       sensíveis pra qualquer pessoa na internet — uma das causas mais
       comuns de vazamento de dados em nuvem.
     steps:
-      - "Edite `/app/infra/s3.tf` com `vi /app/infra/s3.tf`."
+      - "Edite `/app/infra/s3.tf` com `nano /app/infra/s3.tf` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Adicione um recurso `aws_s3_bucket_public_access_block` referenciando o bucket, com todos os 4 campos (`block_public_acls`, `block_public_policy`, `ignore_public_acls`, `restrict_public_buckets`) como `true`."
       - "Rode `tfsec .` de novo pra confirmar que o achado sumiu."
     validation:
@@ -54,7 +54,7 @@ tasks:
       cloud reais — bots varrem a internet inteira procurando exatamente
       isso.
     steps:
-      - "Edite `/app/infra/sg.tf` com `vi /app/infra/sg.tf`."
+      - "Edite `/app/infra/sg.tf` com `nano /app/infra/sg.tf` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Troque o `cidr_blocks = [\"0.0.0.0/0\"]` da porta 22 para o CIDR da sua rede interna, ex: `cidr_blocks = [\"10.0.0.0/16\"]`."
       - "Rode `tfsec .` novamente."
     validation:

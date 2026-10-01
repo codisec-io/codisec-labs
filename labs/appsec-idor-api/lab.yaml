@@ -51,7 +51,7 @@ tasks:
       corresponde ao usuário do token de autenticação (ou que o usuário
       tem permissão explícita de admin para ver outros perfis).
     steps:
-      - "Edite o arquivo com `vi /app/app.py` (ou `nano /app/app.py` se preferir)."
+      - "Edite o arquivo com `nano /app/app.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Localize a função `get_profile(user_id)`."
       - "Adicione, logo no início da função: `if user_id != current_user_id(): abort(403)`"
       - "Salve e reinicie o serviço com `supervisorctl restart flaskapp`."

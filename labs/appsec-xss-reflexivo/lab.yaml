@@ -55,7 +55,7 @@ tasks:
       React) fazem isso por padrão quando você usa a sintaxe certa; o bug
       geralmente vem de alguém usar uma função "raw"/"unsafe" por engano.
     steps:
-      - "Edite `/app/app.py` com `vi /app/app.py`."
+      - "Edite `/app/app.py` com `nano /app/app.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Troque a função que monta o HTML manualmente (`f-string` ou concatenação) por `render_template_string` com `{{ q }}` do Jinja2, que escapa automaticamente — ou aplique `markupsafe.escape(q)` antes de inserir no HTML."
       - "Reinicie com `supervisorctl restart flaskapp`."
     break_again_command: "cp /app/app.py.vulnerable /app/app.py && supervisorctl restart flaskapp"

@@ -24,7 +24,7 @@ tasks:
       de ler e customizar.
     steps:
       - "Vá para `cd /app/repo`"
-      - "Rode: `semgrep --config=auto .`"
+      - "Rode: `semgrep --config=auto .` — pode levar até 30 segundos, porque o semgrep baixa as regras pela internet a cada execução."
       - "Leia a saída: ela mostra arquivo, linha e uma explicação de cada achado."
     validation:
       command: "cd /app/repo && semgrep --config=auto . 2>&1 | grep -qi 'sql'"
@@ -40,7 +40,7 @@ tasks:
       driver do banco cuida do escaping, e a entrada do usuário nunca é
       tratada como parte do SQL.
     steps:
-      - "Edite `/app/repo/db.py` com `vi /app/repo/db.py`."
+      - "Edite `/app/repo/db.py` com `nano /app/repo/db.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Troque `cursor.execute(f\"SELECT * FROM users WHERE name = '{name}'\")` por `cursor.execute(\"SELECT * FROM users WHERE name = ?\", (name,))`."
       - "Rode `semgrep --config=auto .` de novo e confirme que o achado de SQL sumiu."
     validation:
@@ -57,7 +57,7 @@ tasks:
       código arbitrário. Quase sempre existe uma alternativa mais segura
       e específica pra o que o eval() está tentando fazer.
     steps:
-      - "Edite `/app/repo/calc.py` com `vi /app/repo/calc.py`."
+      - "Edite `/app/repo/calc.py` com `nano /app/repo/calc.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Troque `resultado = eval(expressao)` por uma solução segura: `import ast; resultado = ast.literal_eval(expressao)` (só avalia literais, não código arbitrário) — ou, se for aritmética, use uma biblioteca de parsing de expressão matemática."
       - "Rode `semgrep --config=auto .` novamente."
     validation:

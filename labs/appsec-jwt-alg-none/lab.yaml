@@ -56,7 +56,7 @@ tasks:
       na hora de verificar (ex: `jwt.decode(token, key, algorithms=["HS256"])`
       na biblioteca PyJWT), rejeitando qualquer outro, incluindo "none".
     steps:
-      - "Edite `/app/app.py` com `vi /app/app.py`."
+      - "Edite `/app/app.py` com `nano /app/app.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Localize a chamada `jwt.decode(...)` e adicione o parâmetro `algorithms=[\"HS256\"]` explicitamente."
       - "Reinicie com `supervisorctl restart flaskapp`."
     break_again_command: "cp /app/app.py.vulnerable /app/app.py && supervisorctl restart flaskapp"

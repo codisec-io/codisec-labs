@@ -37,7 +37,7 @@ tasks:
       O primeiro passo óbvio: tirar a credencial hardcoded do código e
       usar variável de ambiente ou um secrets manager.
     steps:
-      - "Edite `config.py` com `vi /app/repo/config.py`."
+      - "Edite `config.py` com `nano /app/repo/config.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Troque a linha `AWS_KEY = \"AKIA...\"` por `AWS_KEY = os.environ.get(\"AWS_KEY\")`."
       - "Adicione `import os` no topo do arquivo se ainda não existir."
       - "Rode `git -C /app/repo commit -am 'remove hardcoded secret'`."

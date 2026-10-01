@@ -56,7 +56,7 @@ tasks:
       nunca uma blocklist (fácil de contornar com redirects, DNS
       rebinding, IPs alternativos como 0x7f000001, etc).
     steps:
-      - "Edite `/app/app.py` com `vi /app/app.py`."
+      - "Edite `/app/app.py` com `nano /app/app.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Na função `preview()`, adicione uma checagem: `from urllib.parse import urlparse` e valide `urlparse(url).hostname in ALLOWED_HOSTS` antes de fazer a requisição."
       - "Defina `ALLOWED_HOSTS = {\"example.com\", \"wikipedia.org\"}` no topo do arquivo."
       - "Reinicie com `supervisorctl restart flaskapp`."
