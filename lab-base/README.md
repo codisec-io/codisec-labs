@@ -5,7 +5,7 @@ Toda imagem de lab recebe a mesma camada:
 | O quê | Onde |
 |---|---|
 | Prompt `usuário@host:caminho#` (âmbar negrito 256-cores 214 / ciano 80, códigos dentro de `\[ \]`) | `rootfs/etc/profile.d/codisec-prompt.sh`, carregado também pelo bashrc do sistema |
-| `nano` como editor (`EDITOR`/`VISUAL`), sem `vi`/`vim` no PATH | `install-base.sh` |
+| `nano` como editor (`EDITOR`/`VISUAL`), sem `vi`/`vim` no PATH; `less` como paginador | `install-base.sh` |
 | Locale `pt_BR.UTF-8` (`LANG`/`LC_ALL`) e `/etc/inputrc` com `convert-meta off` | `install-base.sh` + `ENV` do Dockerfile |
 | Validador `codisec` em `/usr/local/bin` (binário Go estático, mesmo da CLI) | estágio `cli-build` do `Dockerfile` |
 

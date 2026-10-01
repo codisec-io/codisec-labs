@@ -6,7 +6,7 @@ set -eu
 
 if command -v apt-get >/dev/null 2>&1; then
   apt-get update
-  apt-get install -y --no-install-recommends bash nano locales
+  apt-get install -y --no-install-recommends bash nano less locales
   sed -i 's/^# *\(pt_BR.UTF-8 UTF-8\)/\1/' /etc/locale.gen
   locale-gen
   # Editor do lab é o nano: vi/vim saem do caminho padrão.
@@ -16,7 +16,7 @@ if command -v apt-get >/dev/null 2>&1; then
 elif command -v apk >/dev/null 2>&1; then
   # musl é sempre UTF-8 — não há locale a gerar; LANG/LC_ALL vêm do
   # ENV do Dockerfile do lab.
-  apk add --no-cache bash nano
+  apk add --no-cache bash nano less
   BASHRC=/etc/bash/bashrc
 else
   echo "install-base.sh: distro sem apt nem apk" >&2

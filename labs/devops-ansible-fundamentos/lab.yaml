@@ -1,12 +1,27 @@
 id: devops-ansible-fundamentos
-title: "Fundamentos de Ansible — Automação Declarativa de Configuração"
+title: "Fundamentos de Ansible — Seu Primeiro Playbook"
 category: devops
 difficulty: beginner
-duration: 30m
+duration: 35m
 description: >
-  Escreva seu primeiro playbook Ansible: instale um pacote, garanta que
-  um serviço está rodando e crie um arquivo de configuração — tudo de
-  forma idempotente.
+  Transforme uma instalação feita na mão em código: escreva um playbook
+  Ansible que garante uma ferramenta instalada no servidor, execute-o e
+  prove que ele pode ser reaplicado sem efeito colateral (idempotência).
+story: |
+  O time de suporte da Codisec Cloud recebeu três chamados na mesma semana:
+  "o servidor está lento". Em nenhum dos casos foi possível descobrir qual
+  processo consumia CPU ou memória — o `htop`, ferramenta que o time usa
+  para isso, não estava instalado nos servidores.
+
+  Hoje cada pessoa instala o que precisa à mão, quando lembra, e nenhum
+  servidor é igual ao outro. A líder de infraestrutura pediu que a
+  instalação vire código: um playbook Ansible, versionado no repositório,
+  que qualquer pessoa do time rode e que deixe todo servidor no mesmo
+  estado — quantas vezes for executado.
+
+  Antes de aplicar nos servidores de produção, você vai escrever e testar
+  o playbook neste ambiente isolado. Aqui, o "servidor" é o próprio
+  container do lab: nada do que você fizer sai dele.
 image: ghcr.io/codisec-io/lab-ansible-fundamentos:latest
 tags: [ansible, iac, configuration-management, fundamentos]
 maintainers:
@@ -15,18 +30,28 @@ exposed_ports: []
 
 tasks:
   - id: inventory
-    title: "1. Entenda o inventário"
+    title: "1. Confirme que o Ansible alcança o servidor"
+    objective: |
+      Provar que o Ansible consegue se conectar ao servidor listado no
+      inventário e executar comandos nele — e guardar a saída como evidência.
     theory: |
-      Ansible controla máquinas listadas num "inventário". Neste lab, o
-      inventário aponta pra localhost (o próprio container), então tudo
-      que você rodar afeta só este ambiente isolado.
+      O Ansible não precisa de agente instalado nos servidores: ele se conecta
+      a cada máquina e executa pequenos programas (módulos) lá. Para saber
+      QUAIS máquinas controlar, ele lê um inventário — um arquivo com a
+      lista de hosts, que você passa com `-i`.
+
+      Um comando avulso, sem playbook, é chamado de ad-hoc. O módulo `ping`
+      do Ansible não é o ping de rede: ele confirma que o Ansible consegue
+      entrar no host e executar Python lá — o pré-requisito para tudo o resto.
     steps:
-      - "Veja o inventário: `cat /app/inventory.ini`"
-      - "Teste a conexão e guarde a saída: `ansible all -i /app/inventory.ini -m ping | tee /app/evidencias/ping.txt`"
+      - "Onde: no terminal do lab (aberto por `codisec lab start devops-ansible-fundamentos`), como root, no diretório `/app`. Todos os arquivos deste lab ficam em `/app`; confira com `ls /app`."
+      - "Leia o inventário: `cat /app/inventory.ini`. Repare no nome do host e em `ansible_connection=local` — é isso que faz o Ansible agir no próprio container, sem SSH."
+      - "Rode o teste de conexão guardando a saída: `ansible all -i /app/inventory.ini -m ping | tee /app/evidencias/ping.txt`. Leia o comando: `all` = todos os hosts do inventário; `-i` = qual inventário; `-m ping` = qual módulo. O `tee` mostra a saída na tela e salva uma cópia — é ela que o validador confere."
+      - "Leia o resultado: cada host aparece como `SUCCESS` (conectou e executou) ou `UNREACHABLE`/`FAILED`, com o motivo logo abaixo."
     hints:
-    - 'O Ansible sempre precisa saber QUAIS máquinas controlar — essa lista é o inventário, passado com -i. O módulo `ping` não é o ping de rede: ele confirma que o Ansible consegue se conectar e executar Python no host.'
-    - 'Liste o diretório /app para achar o inventário deste lab e rode um comando ad-hoc: `ansible all -i <inventário> -m ping`. Guarde a saída com `tee` em /app/evidencias/ping.txt.'
-    - '`ansible all -i /app/inventory.ini -m ping | tee /app/evidencias/ping.txt` — a saída esperada traz `localhost | SUCCESS` e `"ping": "pong"`.'
+      - "O Ansible sempre precisa de duas coisas: QUAIS máquinas controlar (o inventário) e O QUE fazer nelas (um módulo, num comando avulso, ou um playbook). Este passo usa só um comando avulso com o módulo de teste de conexão."
+      - "O inventário está em `/app` (veja com `ls /app`). O comando avulso tem a forma `ansible <hosts> -i <inventário> -m <módulo>`; para salvar a saída e ainda vê-la na tela, termine com `| tee /app/evidencias/ping.txt`."
+      - "`ansible all -i /app/inventory.ini -m ping | tee /app/evidencias/ping.txt` — a saída esperada traz `localhost | SUCCESS` e `\"ping\": \"pong\"`."
     validation:
       checks:
       - description: evidência /app/evidencias/ping.txt salva
@@ -39,19 +64,44 @@ tasks:
       error_message: A evidência do teste de conexão ainda não está como esperado.
 
   - id: first-playbook
-    title: "2. Escreva um playbook que instala um pacote"
+    title: "2. Escreva o playbook que garante o htop instalado"
+    objective: |
+      Ter em `/app/playbook.yml` um playbook que, aplicado aos hosts do
+      inventário, deixa o pacote `htop` instalado — e o `htop` instalado de
+      fato no servidor por esse playbook, não à mão.
     theory: |
-      Um playbook descreve o ESTADO DESEJADO, não os comandos passo a
-      passo. `ansible.builtin.package` garante que o pacote está
-      instalado — se já estiver, o Ansible não faz nada (idempotência).
+      Um playbook descreve o ESTADO DESEJADO dos servidores, não a
+      sequência de comandos para chegar lá. É um arquivo YAML com uma lista de
+      plays; cada play diz em quais hosts agir (`hosts:`) e quais tarefas
+      garantir (`tasks:`). Cada tarefa tem um nome (`name:`) e chama um módulo
+      com parâmetros.
+
+      Exemplo de OUTRO problema — um play que garante um diretório de logs:
+
+      ```yaml
+      - name: Diretórios da aplicação
+        hosts: all
+        tasks:
+          - name: diretório de logs existe
+            ansible.builtin.file:
+              path: /var/log/meuapp
+              state: directory
+      ```
+
+      Em YAML a indentação faz parte da sintaxe: itens de lista começam com
+      `- `, cada nível desce dois espaços e Tab é proibido. Para pacotes do
+      sistema existe um módulo próprio; a documentação de qualquer módulo está
+      no próprio terminal, com `ansible-doc`.
     steps:
-      - "Crie `/app/playbook.yml` com `nano /app/playbook.yml` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
-      - "Adicione: um play com `hosts: all`, e uma task usando o módulo `ansible.builtin.package` com `name: htop` e `state: present`."
-      - "Rode: `ansible-playbook -i /app/inventory.ini /app/playbook.yml`"
+      - "Onde: ainda em `/app`. Crie o arquivo com o editor nano: `nano /app/playbook.yml`. Digite normalmente; salve com Ctrl+O e Enter; saia com Ctrl+X. Indente com espaços, nunca com Tab."
+      - "Descubra qual módulo instala pacotes e quais parâmetros ele aceita: `ansible-doc -l | grep -i package` lista os módulos com \"package\" no nome; `ansible-doc <nome-do-módulo>` abre a documentação (setas para rolar, `q` para sair). Procure o parâmetro que recebe o nome do pacote e o que define o estado desejado."
+      - "Antes de executar, confira a sintaxe: `ansible-playbook -i /app/inventory.ini /app/playbook.yml --syntax-check`. Se houver erro, a mensagem aponta o arquivo, a linha e a coluna — volte ao nano e corrija."
+      - "Execute: `ansible-playbook -i /app/inventory.ini /app/playbook.yml`. A primeira execução pode levar até 30 segundos (o Ansible consulta o índice de pacotes). No fim aparece o resumo `PLAY RECAP` com `ok=`, `changed=` e `failed=`; se algo falhar, o motivo aparece na tarefa marcada como `fatal`."
+      - "Confirme no servidor que o objetivo foi atingido: `htop --version`."
     hints:
-    - 'Um playbook é um arquivo YAML com uma lista de plays. Cada play diz EM QUAIS hosts agir (`hosts:`) e O QUE garantir (`tasks:`); cada tarefa chama um módulo com parâmetros. Indentação faz parte da sintaxe: use espaços, nunca tab.'
-    - O módulo para garantir um pacote instalado é `ansible.builtin.package` — veja os parâmetros com `ansible-doc ansible.builtin.package` (procure por `name` e `state`). Antes de rodar, `ansible-playbook -i /app/inventory.ini /app/playbook.yml --syntax-check` aponta erros de YAML com a linha.
-    - "Esqueleto (troque o que está entre < >):\n- hosts: all\n  tasks:\n    - name: <descreva a tarefa>\n      ansible.builtin.package:\n        name: <pacote>\n        state: <estado que significa 'instalado'>\nDepois rode `ansible-playbook -i /app/inventory.ini /app/playbook.yml`."
+      - "Comece pela estrutura: o exemplo do diretório de logs já tem tudo de que um play precisa (nome, hosts, tasks, uma tarefa com módulo e parâmetros). O que muda no seu caso é o módulo e os parâmetros. Se a execução falhar, o próprio `ansible-playbook` diz o motivo na tarefa marcada `fatal`; rodar de novo com `-v` mostra mais detalhes."
+      - "O módulo genérico de pacotes é `ansible.builtin.package` — em `ansible-doc ansible.builtin.package`, procure as seções de `name` e `state`. Para o hosts, use o grupo que inclui todos os servidores do inventário (o mesmo do passo 1). Valide com `--syntax-check` antes de executar."
+      - "Esqueleto (troque o que está entre < >):\n- name: <descreva o objetivo do play>\n  hosts: all\n  tasks:\n    - name: <descreva a tarefa>\n      ansible.builtin.package:\n        name: <pacote>\n        state: <estado que significa 'instalado'>\nDepois: `ansible-playbook -i /app/inventory.ini /app/playbook.yml`."
     validation:
       checks:
       - description: playbook /app/playbook.yml existe
@@ -70,20 +120,30 @@ tasks:
       error_message: O playbook ainda não está completo.
 
   - id: idempotency
-    title: "3. Confirme a idempotência"
+    title: "3. Prove que o playbook pode ser reaplicado"
+    objective: |
+      Mostrar que aplicar o mesmo playbook de novo, num servidor que já está
+      no estado desejado, não muda nada — e guardar a saída dessa segunda
+      execução como evidência para o time.
     theory: |
-      Rodar o mesmo playbook duas vezes não deve gerar erro nem
-      reinstalar nada desnecessariamente — o Ansible relata "ok" em vez
-      de "changed" na segunda execução. Essa é a diferença fundamental
-      entre automação declarativa (Ansible/Terraform) e um script
-      imperativo comum.
+      Idempotência: aplicar a mesma configuração várias vezes leva sempre
+      ao mesmo resultado, sem efeito colateral. É o que permite rodar o
+      playbook em todos os servidores a qualquer momento — nos que já estão
+      certos, nada acontece; nos que divergiram, o Ansible corrige.
+
+      No `PLAY RECAP`, `changed=` conta as tarefas que precisaram mudar algo e
+      `ok=` as que encontraram o servidor já no estado desejado. A opção
+      `--check` simula a execução sem aplicar nada: útil antes de mexer em
+      produção.
     steps:
-      - "Rode o mesmo playbook de novo, guardando a saída: `ansible-playbook -i /app/inventory.ini /app/playbook.yml | tee /app/evidencias/segunda-execucao.txt`"
-      - "Observe na saída que a task aparece como `ok=` em vez de `changed=` dessa vez."
+      - "Onde: em `/app`, depois de concluir o passo 2 e SEM editar o playbook."
+      - "Rode o playbook de novo guardando a saída: `ansible-playbook -i /app/inventory.ini /app/playbook.yml | tee /app/evidencias/segunda-execucao.txt`."
+      - "Compare o `PLAY RECAP` desta execução com o da primeira: o que aconteceu com `changed=`? Por quê?"
+      - "Opcional: experimente `ansible-playbook -i /app/inventory.ini /app/playbook.yml --check` e veja que ele também não prevê mudanças."
     hints:
-    - 'Idempotência: aplicar a mesma configuração de novo não deve mudar nada se o sistema já está no estado desejado. O resumo no fim da execução (PLAY RECAP) conta quantas tarefas mudaram algo.'
-    - Rode o mesmo comando do passo 2 sem editar o playbook e guarde a saída com `tee` em /app/evidencias/segunda-execucao.txt. Olhe o campo `changed=` no PLAY RECAP.
-    - '`ansible-playbook -i /app/inventory.ini /app/playbook.yml | tee /app/evidencias/segunda-execucao.txt` — o RECAP deve mostrar `changed=0`. Se mostrar `changed=1`, algo mudou entre as execuções: rode mais uma vez.'
+      - "O resumo no fim de cada execução (`PLAY RECAP`) diz quantas tarefas mudaram algo no servidor. Num servidor que já está no estado que o playbook descreve, o que você espera ver ali?"
+      - "Rode exatamente o mesmo comando de execução do passo 2, sem editar o playbook, e termine com `| tee /app/evidencias/segunda-execucao.txt`. Olhe o `changed=` do recap."
+      - "`ansible-playbook -i /app/inventory.ini /app/playbook.yml | tee /app/evidencias/segunda-execucao.txt` — o recap deve mostrar `changed=0` e `failed=0`. Se mostrar `changed=1`, algo mudou entre as execuções: rode mais uma vez."
     validation:
       checks:
       - description: evidência /app/evidencias/segunda-execucao.txt salva
