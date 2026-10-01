@@ -2,12 +2,27 @@ id: appsec-idor-api
 title: "IDOR em API REST — Acesso Indevido a Dados de Terceiros"
 category: appsec
 difficulty: beginner
-duration: 30m
+duration: 40m
 publicado: false
 description: >
-  Explore uma API Flask vulnerável a IDOR (Insecure Direct Object Reference,
-  OWASP Top 10 - A01 Broken Access Control), confirme a exploração e depois
-  aplique a correção.
+  Uma cliente viu os dados de outra pessoa dentro do app. Você investiga a
+  API de perfis no ambiente de testes, confirma como isso é possível (IDOR,
+  OWASP Top 10 - A01 Broken Access Control) e corrige no servidor, sem
+  quebrar quem usa a API do jeito certo.
+story: |
+  Na segunda-feira, o suporte da Codisec Cloud abriu um chamado: uma
+  cliente disse que, ao abrir "Meu perfil" no app, viu por alguns segundos
+  o e-mail e os dados de outra pessoa. O time de produto achou que era um
+  defeito de tela e quase fechou o chamado.
+
+  A líder de engenharia pediu que alguém olhasse a API de perfis antes de
+  decidir. Você é a pessoa de plantão: vai entender como a API responde no
+  uso normal, descobrir se o que a cliente viu é possível de reproduzir e,
+  se for, corrigir no servidor sem derrubar o uso legítimo.
+
+  Aqui, o "servidor" é o próprio container do lab: nada do que você fizer
+  sai dele. Neste lab você é o usuário 1, e a API já sabe disso — não
+  precisa enviar login nem token.
 image: ghcr.io/codisec-io/lab-flask-idor:latest
 tags: [idor, api, owasp-top10, flask, broken-access-control]
 maintainers:
@@ -17,18 +32,45 @@ exposed_ports: [5000]
 tasks:
   - id: recon
     title: "1. Reconhecimento — entenda a API"
+    objective: |
+      Guardar a resposta real da API para o seu próprio perfil, para ter um
+      ponto de comparação antes de investigar qualquer coisa.
     theory: |
-      A API expõe o endpoint GET /api/users/{id}/profile. O usuário autenticado
-      recebe um token, mas o servidor NUNCA checa se o {id} da URL pertence
-      a esse token — ele só busca o registro pelo ID informado. Isso é um
-      IDOR: a referência ao objeto (o ID) é direta e não validada.
+      Uma API REST costuma identificar o recurso pelo próprio endereço: em
+      `/api/users/1/profile`, o número 1 é o id do usuário cujo perfil você
+      pede. Esse id vem de quem faz o pedido, então o servidor não deveria
+      confiar nele sem checar.
+
+      Antes de procurar problema, observe o comportamento esperado: como a
+      API responde a um pedido legítimo, o seu próprio perfil.
     steps:
-      - "No terminal ao lado, rode `curl -s http://localhost:5000/api/users/1/profile | tee /app/evidencias/recon.json` para ver o seu próprio perfil (usuário 1) — o `tee` mostra a resposta na tela e guarda uma cópia em `/app/evidencias/`, que é o que o validador confere."
-      - "Observe a resposta JSON: contém nome, email e um campo `ssn_last4`."
+      - >-
+        Onde: no terminal do lab (aberto por `codisec lab start
+        appsec-idor-api`), como root, em qualquer pasta. A API roda dentro
+        deste mesmo container, na porta 5000.
+      - >-
+        Peça o seu perfil com `curl -s`. O endereço tem a forma
+        `http://localhost:5000/api/users/<id>/profile`, com o seu id (1) no
+        lugar de `<id>`. A opção `-s` (silent) só esconde a barra de progresso.
+      - >-
+        Guarde a resposta sem perdê-la da tela: termine o comando com
+        `| tee /app/evidencias/recon.json`. O `tee` mostra a saída e salva
+        uma cópia — é ela que o validador confere. Com `>` a resposta
+        sumiria da tela.
+      - >-
+        Leia o JSON que apareceu: quais campos a API devolve sobre você?
+        Repare no `ssn_last4` (os 4 últimos dígitos de um documento): é um
+        dado sensível.
     hints:
-    - A API responde em localhost:5000 dentro do lab. Reconhecimento é só observar como ela responde a um pedido legítimo — o seu próprio perfil.
-    - Use `curl -s` no endpoint `/api/users/<id>/profile` com o seu id (1) e guarde a resposta com `tee` em /app/evidencias/recon.json.
-    - '`curl -s http://localhost:5000/api/users/1/profile | tee /app/evidencias/recon.json`'
+      - >-
+        A API responde em localhost:5000 dentro do lab. Reconhecimento é só
+        observar como ela responde a um pedido legítimo — o seu próprio
+        perfil.
+      - >-
+        Use `curl -s` no endpoint `/api/users/<id>/profile` com o seu id (1)
+        e guarde a resposta com `tee` em /app/evidencias/recon.json.
+      - >-
+        `curl -s http://localhost:5000/api/users/1/profile | tee /app/evidencias/recon.json`
     validation:
       checks:
       - description: evidência /app/evidencias/recon.json salva
@@ -42,16 +84,40 @@ tasks:
 
   - id: exploit
     title: "2. Exploração — acesse dados de outro usuário"
+    objective: |
+      Descobrir se, a partir do seu usuário, é possível ver o perfil de outra
+      pessoa, e guardar a resposta como evidência para o chamado.
     theory: |
-      Como não há checagem de propriedade do recurso, basta trocar o ID
-      na URL para ver dados de qualquer outro usuário cadastrado.
+      Quando o servidor entrega um recurso só porque o id informado existe,
+      sem checar se aquele id pertence a quem pediu, o problema se chama
+      IDOR (Insecure Direct Object Reference), também descrito como falha de
+      autorização no nível do objeto.
+
+      Autenticação responde "quem é você?"; autorização responde "você pode
+      ver isto?". A API pode acertar a primeira e esquecer a segunda.
     steps:
-      - "Rode `curl -s http://localhost:5000/api/users/2/profile | tee /app/evidencias/exploit.json`."
-      - "Confirme que você recebeu o email e o ssn_last4 do usuário 2, sem nunca ter se autenticado como ele."
+      - >-
+        Onde: no terminal do lab, só contra a API deste lab (nunca use isto
+        contra um sistema que não seja este ambiente de testes).
+      - >-
+        Repita o pedido do passo 1, mas pergunte pelo perfil de outra pessoa
+        em vez do seu. Pergunte-se: o que no endereço identifica de quem é o
+        perfil?
+      - >-
+        Guarde a resposta em `/app/evidencias/exploit.json` com `| tee`, como
+        no passo 1.
+      - >-
+        Leia o resultado: de quem são esses dados? Você precisou de algum
+        login ou senha dessa pessoa?
     hints:
-    - O identificador do recurso está na própria URL. O que o servidor faz se você pedir um id que não é o seu?
-    - Repita o pedido do passo 1 trocando o id por outro número e guarde a resposta em /app/evidencias/exploit.json.
-    - '`curl -s http://localhost:5000/api/users/2/profile | tee /app/evidencias/exploit.json`'
+      - >-
+        O identificador do recurso está na própria URL. O que o servidor faz
+        se você pedir um id que não é o seu?
+      - >-
+        Repita o pedido do passo 1 trocando o id por outro número e guarde a
+        resposta em /app/evidencias/exploit.json.
+      - >-
+        `curl -s http://localhost:5000/api/users/2/profile | tee /app/evidencias/exploit.json`
     validation:
       checks:
       - description: evidência /app/evidencias/exploit.json salva
@@ -65,20 +131,63 @@ tasks:
 
   - id: fix
     title: "3. Correção — aplique a checagem de autorização"
+    objective: |
+      Fazer a API negar (403 ou 404) o perfil de qualquer outro usuário,
+      mantendo o seu próprio perfil acessível (200). O serviço precisa
+      continuar de pé depois da mudança.
     theory: |
-      A correção correta é validar, no servidor, que o ID solicitado
-      corresponde ao usuário do token de autenticação (ou que o usuário
-      tem permissão explícita de admin para ver outros perfis).
+      A correção precisa ser feita no servidor: esconder um botão no app não
+      adianta, porque qualquer pessoa pode chamar a API diretamente. A regra
+      é simples: o id pedido tem de ser o do usuário autenticado (ou o
+      usuário precisa ter permissão explícita, como um perfil de
+      administrador).
+
+      Quando a regra falha, a API pode responder 403 (proibido) ou 404 (não
+      encontrado). O 404 tem uma vantagem: não confirma que aquele id
+      existe. Os dois são aceitos neste lab.
     steps:
-      - "Edite o arquivo com `nano /app/app.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
-      - "Localize a função `get_profile(user_id)`."
-      - "Adicione, logo no início da função: `if user_id != current_user_id(): abort(403)`"
-      - "Salve e reinicie o serviço com `supervisorctl restart flaskapp`."
+      - >-
+        Onde: no terminal do lab, como root. O código da API está em
+        `/app/app.py`; abra com `nano /app/app.py` (salve com Ctrl+O e
+        Enter, saia com Ctrl+X).
+      - >-
+        Encontre a função que atende `/api/users/<id>/profile` e leia o que
+        ela faz com o id. O app já tem uma função que diz quem é o usuário
+        autenticado e já importa o que você precisa para interromper um
+        pedido com erro.
+      - >-
+        O serviço só lê o código novo depois de reiniciado:
+        `supervisorctl restart flaskapp` (leva alguns segundos; espere o
+        comando terminar).
+      - >-
+        Se o serviço não subir, não adivinhe: `supervisorctl status` mostra
+        o estado do `flaskapp`, e o programa escreve a saída em algum lugar —
+        descubra onde lendo a configuração dele, no diretório do supervisor
+        em `/etc`.
+      - >-
+        Confira os dois lados com `curl -i` (o `-i` mostra o código de
+        resposta): o seu perfil (usuário 1) tem de continuar devolvendo 200,
+        e o de outro usuário deve falhar.
     break_again_command: "cp /app/app.py.vulnerable /app/app.py && supervisorctl restart flaskapp"
     hints:
-    - 'A correção é no servidor: antes de devolver o perfil, ele precisa comparar o id pedido com quem está autenticado. Depois de editar, o serviço precisa ser reiniciado para carregar o código novo. Se o serviço não subir depois de reiniciar, não adivinhe: todo programa gerenciado pelo supervisor escreve a saída em algum lugar. Descubra onde lendo a configuração dele (`supervisorctl status` mostra o estado; os arquivos de configuração ficam no diretório do supervisor em /etc).'
-    - Edite /app/app.py (`nano /app/app.py`), na função que atende `/api/users/<id>/profile`. O app já tem uma função que diz quem é o usuário autenticado e já importa `abort` do Flask. Reinicie com `supervisorctl restart flaskapp`.
-    - 'No início de `get_profile(user_id)`: se `user_id` for diferente de `current_user_id()`, interrompa com `abort(403)`. Salve, reinicie e confira com `curl -i http://localhost:5000/api/users/2/profile`.'
+      - >-
+        A correção é no servidor: antes de devolver o perfil, ele precisa
+        comparar o id pedido com quem está autenticado. Depois de editar, o
+        serviço precisa ser reiniciado para carregar o código novo. Se o
+        serviço não subir depois de reiniciar, não adivinhe: todo programa
+        gerenciado pelo supervisor escreve a saída em algum lugar. Descubra
+        onde lendo a configuração dele (`supervisorctl status` mostra o
+        estado; os arquivos de configuração ficam no diretório do supervisor
+        em /etc).
+      - >-
+        Edite /app/app.py (`nano /app/app.py`), na função que atende
+        `/api/users/<id>/profile`. O app já tem uma função que diz quem é o
+        usuário autenticado e já importa `abort` do Flask. Reinicie com
+        `supervisorctl restart flaskapp`.
+      - >-
+        No início de `get_profile(user_id)`: se `user_id` for diferente de
+        `current_user_id()`, interrompa com `abort(403)`. Salve, reinicie e
+        confira com `curl -i http://localhost:5000/api/users/2/profile`.
     validation:
       checks:
       - description: serviço flaskapp rodando no supervisor
@@ -92,7 +201,7 @@ tasks:
         command: c=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5000/api/users/2/profile); echo "$c"; case $c in 403|404) exit 0;; *) exit 1;; esac
         missing: a API ainda entrega o perfil de outro usuário (esperado 403 ou 404).
       success_message: Corrigido! A API agora nega (403/404) o acesso ao perfil de outro usuário.
-      error_message: A correção ainda não está completa. Revise a checagem de autorização e reinicie o serviço.
+      error_message: A correção ainda não está completa. Revise a checagem de autorização, reinicie o serviço e lembre que 403 e 404 são aceitos.
 
 recovery:
   reset_command: "cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp && rm -rf /app/evidencias && mkdir -p /app/evidencias"
