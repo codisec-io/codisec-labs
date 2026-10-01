@@ -43,6 +43,7 @@ func newRootCmd() *cobra.Command {
 		newValidateCmd(),
 		newStopCmd(),
 		newResetCmd(),
+		newHintCmd(),
 	)
 
 	root.AddCommand(labCmd)

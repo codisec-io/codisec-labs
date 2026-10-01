@@ -9,6 +9,7 @@ import (
 	"github.com/codisec-io/codisec-labs/cli/internal/dockerrun"
 	"github.com/codisec-io/codisec-labs/cli/internal/inlab"
 	"github.com/codisec-io/codisec-labs/cli/internal/labstate"
+	"github.com/codisec-io/codisec-labs/cli/internal/progress"
 )
 
 func newResetCmd() *cobra.Command {
@@ -22,7 +23,8 @@ func newResetCmd() *cobra.Command {
 			"Dentro do terminal do lab, `codisec lab reset <id>` refaz só o setup do estado\n" +
 			"inicial (restaura os arquivos e serviços do exercício), sem recriar o container —\n" +
 			"um container não consegue recriar a si mesmo.",
-		Args: cobra.ExactArgs(1),
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completeLab,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := args[0]
 
@@ -31,7 +33,7 @@ func newResetCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				code, output, err := inlab.Run(checks.Recovery.ResetCommand)
+				code, output, err := inlab.Run("{ " + checks.Recovery.ResetCommand + "\n} && " + progress.ClearCommand)
 				if err != nil {
 					return err
 				}

@@ -10,9 +10,10 @@ import (
 
 func newInfoCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "info <id>",
-		Short: "Mostra a descrição e as tasks de um lab",
-		Args:  cobra.ExactArgs(1),
+		Use:               "info <id>",
+		Short:             "Mostra a descrição e as tasks de um lab",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completeLab,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			lab, err := catalog.NewClient().FetchLab(ctx, args[0])

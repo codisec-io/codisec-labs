@@ -16,6 +16,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"sync"
 	"time"
 
 	"github.com/codisec-io/codisec-labs/cli/internal/labspec"
@@ -29,11 +31,27 @@ type Client struct {
 	HTTPClient *http.Client
 }
 
+// devBaseURL só é preenchida no build de desenvolvimento (`make
+// cli-dev`, via -ldflags -X) pra testar a CLI contra o site local antes
+// de publicar. Não é flag nem variável de ambiente: o binário de
+// release (goreleaser) nunca a define, então continua preso a
+// ProductionBaseURL — a garantia de segurança acima vale pra ele.
+var devBaseURL string
+
+var warnDevOnce sync.Once
+
 // NewClient cria o cliente de catálogo apontado pra produção. É o único
 // construtor usado pelos comandos da CLI (cmd/*.go).
 func NewClient() *Client {
+	base := ProductionBaseURL
+	if devBaseURL != "" {
+		base = devBaseURL
+		warnDevOnce.Do(func() {
+			fmt.Fprintf(os.Stderr, "⚠️  Build de desenvolvimento: catálogo em %s (não use para estudar).\n", devBaseURL)
+		})
+	}
 	return &Client{
-		BaseURL:    ProductionBaseURL,
+		BaseURL:    base,
 		HTTPClient: &http.Client{Timeout: 15 * time.Second},
 	}
 }

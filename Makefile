@@ -12,7 +12,7 @@ LABS_DEBIAN := appsec-idor-api appsec-jwt-alg-none appsec-ssrf-basics appsec-xss
                devsecops-sast-semgrep devsecops-secrets-detection
 LABS_DIND   := devops-cicd-local-com-act devops-docker-fundamentos devsecops-container-scan-trivy
 
-.PHONY: cli-test cli-linux base labs
+.PHONY: cli-test cli-linux cli-dev base labs test-validators
 
 ## cli-test: go vet + go test (os testes de integração usam o Docker local)
 cli-test:
@@ -28,6 +28,21 @@ cli-linux:
 	    -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=$$arch $(GO_IMAGE) \
 	    sh -c "go build -trimpath -ldflags '-s -w' -o /dist/codisec-linux-$$arch . && chown $$(id -u):$$(id -g) /dist/codisec-linux-$$arch" || exit 1; \
 	done
+
+## cli-dev: CLI de DESENVOLVIMENTO (linux/amd64) que lê o catálogo do site local
+##          (`cd site && npm run dev`, porta 4321) em vez de labs.codisec.com.br.
+##          A URL entra só aqui, por -ldflags; o release nunca a define.
+DEV_CATALOG ?= http://localhost:4321
+cli-dev:
+	mkdir -p dist
+	docker run --rm -v "$(CURDIR)/cli":/src -v "$(CURDIR)/dist":/dist -w /src \
+	  -v codisec-gomod:/go/pkg/mod -v codisec-gocache:/root/.cache/go-build \
+	  -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 $(GO_IMAGE) \
+	  sh -c "go build -trimpath -ldflags '-s -w -X github.com/codisec-io/codisec-labs/cli/internal/catalog.devBaseURL=$(DEV_CATALOG)' -o /dist/codisec-dev-linux-amd64 . && chown $$(id -u):$$(id -g) /dist/codisec-dev-linux-amd64"
+
+## test-validators: suíte dos validadores (inicial falha / resolvido passa) contra as imagens locais
+test-validators: cli-linux
+	python3 scripts/test_lab_validators.py
 
 ## base: camada comum (lab-base-layer) e base Debian (lab-base-debian), arquitetura local
 base:

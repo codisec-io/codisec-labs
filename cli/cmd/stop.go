@@ -9,9 +9,10 @@ import (
 
 func newStopCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "stop <id>",
-		Short: "Derruba e remove o container do lab",
-		Args:  cobra.ExactArgs(1),
+		Use:               "stop <id>",
+		Short:             "Derruba e remove o container do lab",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completeLab,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if inlab.Active() {
 				return errDentroDoLab("stop", args[0])

@@ -56,12 +56,17 @@ Mitigações:
   `lab.yaml` — nunca editados à mão, nunca aceitam input de fora do
   repositório.
 - A CLI (`internal/catalog.Client`) tem a origem do catálogo **fixa em
-  código** (`https://codisec.com.br`) — não existe flag nem variável de
+  código** (`https://labs.codisec.com.br`) — não existe flag nem variável de
   ambiente documentada pra trocar isso. Isso é deliberado: uma flag
   `--catalog-url` seria uma forma fácil de induzir alguém a rodar
   `codisec lab start` apontando pra um catálogo malicioso. (O campo
   `BaseURL` do cliente existe só pra teste automatizado com
   `httptest.Server`, nunca exposto pelos comandos reais da CLI.)
+  A única exceção é o build de desenvolvimento (`make cli-dev`), em que
+  a URL local entra em tempo de link (`-ldflags -X`) — continua sem
+  flag nem variável de ambiente em tempo de execução, o binário avisa em
+  todo comando que é de desenvolvimento, e o release (goreleaser) nunca
+  define essa variável.
 
 ## 3. `validation.command` / `reset_command` rodam shell dentro do container
 

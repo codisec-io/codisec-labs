@@ -19,9 +19,10 @@ func newStartCmd() *cobra.Command {
 	var assumeYes bool
 
 	cmd := &cobra.Command{
-		Use:   "start <id>",
-		Short: "Sobe o lab localmente e abre um terminal conectado a ele",
-		Args:  cobra.ExactArgs(1),
+		Use:               "start <id>",
+		Short:             "Sobe o lab localmente e abre um terminal conectado a ele",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completeLab,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if inlab.Active() {
 				return errDentroDoLab("start", args[0])

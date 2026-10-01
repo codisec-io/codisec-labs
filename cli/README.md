@@ -28,22 +28,49 @@ repo para o desenho completo.
 codisec lab list                    # lista todos os labs do catálogo
 codisec lab info <id>                # descrição + tasks de um lab
 codisec lab start <id>               # sobe o container e abre um terminal nele
-codisec lab validate <id> <task-id>  # roda a validação de uma task
+codisec lab validate <id> <task-id>  # roda as checagens de uma task: [ok]/[falhou] + resumo
+codisec lab hint <id> [task-id]      # próxima pista (nível 1 → 3) do passo pendente
 codisec lab stop <id>                # derruba e remove o container
-codisec lab reset <id>               # restaura o lab pro estado inicial
+codisec lab reset <id>               # recria o container do zero (estado inicial)
+codisec completion bash|zsh          # script de autocompletar (slugs e ids de passo)
 ```
 
 `start`, `validate`, `stop` e `reset` exigem Docker instalado e rodando
-na máquina (Docker Desktop, no Windows/macOS).
+na máquina (Docker Desktop, no Windows/macOS). A imagem do lab só é
+baixada se ainda não existir localmente — uma imagem com a mesma tag
+construída na sua máquina (`make labs`) é usada como está.
+
+### Dentro do terminal do lab
+
+O mesmo binário é copiado para `/usr/local/bin/codisec` de toda imagem
+de lab. Lá dentro:
+
+- `validate` roda as checagens direto no container, lendo o `lab.json`
+  que a CLI do host monta só-leitura em `/etc/codisec` (só checagens —
+  sem teoria, passos ou pistas);
+- `reset` refaz só o setup do estado inicial (o container não consegue
+  recriar a si mesmo);
+- `start`, `stop` e `hint` explicam que precisam rodar na máquina do aluno.
+
+### Estado guardado
+
+- Passos validados: marcadores em `/var/lib/codisec/` **dentro** do
+  container (somem com ele). `hint` sem task-id usa o primeiro passo sem
+  marcador.
+- Pistas já reveladas: `~/.codisec/pistas.json` na máquina do aluno.
 
 ## Estrutura
 
 ```
 cli/
   main.go
-  cmd/                 comandos cobra (list, info, start, validate, stop, reset)
+  cmd/                 comandos cobra (list, info, start, validate, hint, stop, reset)
   internal/catalog/     busca catalog.json e labs/<id>.json em labs.codisec.com.br
-  internal/labspec/     structs que espelham labs/schema.json
+  internal/labspec/     structs que espelham labs/schema.json (+ Check.Passed)
+  internal/validator/   roda as checagens e imprime [ok]/[falhou] + resumo
+  internal/inlab/       modo "dentro do container" (validate/reset locais)
+  internal/labstate/    lab.json montado só-leitura em /etc/codisec
+  internal/progress/    passos validados (no container) e pistas vistas (~/.codisec)
   internal/dockerrun/   toda a interação com o Docker local
 ```
 
@@ -71,12 +98,23 @@ go test ./...                          # inclui testes de integração reais
                                         # Docker disponível)
 ```
 
-Não tem como testar `list`/`info`/`start`/`validate`/`reset` contra o
-catálogo de produção antes do site estar publicado em `labs.codisec.com.br`
-(ver `docs/CHECKLIST.md`) — durante o desenvolvimento, sirva
-`site/public/` localmente (`python3 -m http.server` dentro da pasta) e
-aponte manualmente `ProductionBaseURL` pra lá, só localmente, nunca
-commitado.
+Para testar a CLI contra o catálogo **local** (labs editados e ainda
+não publicados), use o build de desenvolvimento:
+
+```bash
+make cli-dev                                   # dist/codisec-dev-linux-amd64
+node site/scripts/build-catalog.mjs            # gera site/public/*.json
+python3 -m http.server 4321 -d site/public     # serve o catálogo local
+./dist/codisec-dev-linux-amd64 lab reset <id>
+```
+
+A URL local entra só nesse alvo, por `-ldflags -X` (não existe flag nem
+variável de ambiente em tempo de execução); o binário avisa em todo
+comando que é de desenvolvimento. O release (goreleaser) nunca define
+essa variável e continua preso a `labs.codisec.com.br`.
+
+Testes dos validadores de todos os labs contra containers reais (estado
+inicial falha / estado resolvido passa): `make test-validators` na raiz.
 
 ## Release
 
