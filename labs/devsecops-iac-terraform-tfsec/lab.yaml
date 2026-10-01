@@ -25,6 +25,10 @@ tasks:
       - "Vá para a pasta do projeto: `cd /app/infra`"
       - "Rode, guardando o relatório: `tfsec . | tee /app/evidencias/tfsec.txt`"
       - "Leia a saída: ela aponta o arquivo, a linha e a regra violada (ex: aws-s3-block-public-acls, aws-vpc-no-public-ingress-sgr)."
+    hints:
+    - O tfsec analisa arquivos Terraform (.tf) de um diretório sem aplicar nada na nuvem. Ele recebe o diretório como argumento e lista cada achado com regra, arquivo e linha.
+    - Os arquivos estão em /app/infra. Rode `tfsec .` a partir dele e guarde a saída com `tee` em /app/evidencias/tfsec.txt.
+    - '`cd /app/infra && tfsec . | tee /app/evidencias/tfsec.txt`'
     validation:
       checks:
       - description: evidência /app/evidencias/tfsec.txt salva
@@ -49,6 +53,10 @@ tasks:
       - "Edite `/app/infra/s3.tf` com `nano /app/infra/s3.tf` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Adicione um recurso `aws_s3_bucket_public_access_block` referenciando o bucket, com todos os 4 campos (`block_public_acls`, `block_public_policy`, `ignore_public_acls`, `restrict_public_buckets`) como `true`."
       - "Rode `tfsec .` de novo pra confirmar que o achado sumiu."
+    hints:
+    - No provider AWS do Terraform, o bloqueio de acesso público de um bucket é um RECURSO separado do bucket, ligado a ele por referência. Cada achado do tfsec tem um link para a documentação da regra, com exemplo.
+    - Em /app/infra/s3.tf, adicione um recurso `aws_s3_bucket_public_access_block` que aponte para o bucket existente (`bucket = aws_s3_bucket.<nome>.id`). Rode `tfsec .` de novo para ver o que ainda falta.
+    - O recurso precisa dos quatro campos `block_public_acls`, `block_public_policy`, `ignore_public_acls` e `restrict_public_buckets`, todos `true`, e `bucket = aws_s3_bucket.dados.id`.
     validation:
       checks:
       - description: tfsec consegue analisar o Terraform de /app/infra
@@ -72,6 +80,10 @@ tasks:
       - "Edite `/app/infra/sg.tf` com `nano /app/infra/sg.tf` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Troque o `cidr_blocks = [\"0.0.0.0/0\"]` da porta 22 para o CIDR da sua rede interna, ex: `cidr_blocks = [\"10.0.0.0/16\"]`."
       - "Rode `tfsec .` novamente."
+    hints:
+    - Uma regra de entrada (ingress) com origem 0.0.0.0/0 aceita conexões da internet inteira. A correção é restringir a ORIGEM, não remover o acesso.
+    - Em /app/infra/sg.tf, no bloco `ingress` da porta 22, troque `cidr_blocks` pela faixa de uma rede interna. A regra de saída (egress) não faz parte deste passo.
+    - No ingress da porta 22, use `cidr_blocks = ["10.0.0.0/16"]` e rode `tfsec .` — o achado `aws-ec2-no-public-ingress-sgr` deve sumir.
     validation:
       checks:
       - description: tfsec consegue analisar o Terraform de /app/infra

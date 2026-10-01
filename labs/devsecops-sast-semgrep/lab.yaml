@@ -27,6 +27,10 @@ tasks:
       - "Vá para `cd /app/repo`"
       - "Rode, guardando o relatório: `semgrep --config=auto . | tee /app/evidencias/semgrep.txt` — pode levar até 30 segundos, porque o semgrep baixa as regras pela internet a cada execução."
       - "Leia a saída: ela mostra arquivo, linha e uma explicação de cada achado."
+    hints:
+    - SAST analisa o código-fonte sem executá-lo. O semgrep com `--config=auto` baixa regras da internet e as aplica ao diretório indicado.
+    - O código está em /app/repo. Rode `semgrep --config=auto .` a partir dele e guarde a saída com `tee` em /app/evidencias/semgrep.txt. Cada achado mostra arquivo, linha e a regra.
+    - '`cd /app/repo && semgrep --config=auto . | tee /app/evidencias/semgrep.txt`'
     validation:
       checks:
       - description: evidência /app/evidencias/semgrep.txt salva
@@ -49,6 +53,10 @@ tasks:
       - "Edite `/app/repo/db.py` com `nano /app/repo/db.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Troque `cursor.execute(f\"SELECT * FROM users WHERE name = '{name}'\")` por `cursor.execute(\"SELECT * FROM users WHERE name = ?\", (name,))`."
       - "Rode `semgrep --config=auto .` de novo e confirme que o achado de SQL sumiu."
+    hints:
+    - O problema não é o SQL em si, é MISTURAR dado do usuário no texto da query. Drivers de banco aceitam a query com marcadores e os valores separados — o driver cuida do escaping.
+    - Em /app/repo/db.py, a função `find_user_by_name` monta a query com f-string. O sqlite3 usa `?` como marcador e recebe os valores numa tupla como segundo argumento de `execute`.
+    - Troque a f-string por `conn.execute("SELECT * FROM users WHERE name = ?", (name,))`. Teste com `cd /app/repo && python3 -c 'from db import find_user_by_name as f; print(f("alice"))'`.
     validation:
       checks:
       - description: db.py continua funcionando (busca por 'alice' acha 1 usuário)
@@ -75,6 +83,10 @@ tasks:
       - "Edite `/app/repo/calc.py` com `nano /app/repo/calc.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Troque `resultado = eval(expressao)` por uma solução segura: `import ast; resultado = ast.literal_eval(expressao)` (só avalia literais, não código arbitrário) — ou, se for aritmética, use uma biblioteca de parsing de expressão matemática."
       - "Rode `semgrep --config=auto .` novamente."
+    hints:
+    - '`eval()` executa qualquer código Python contido na string. Quase sempre há uma função mais específica para o que se quer — por exemplo, só interpretar valores literais.'
+    - Em /app/repo/calc.py, a função `calcular` usa `eval`. O módulo `ast` da biblioteca padrão tem uma função que avalia apenas literais (números, strings, listas…), sem executar código.
+    - 'Use `ast.literal_eval(expressao)` (com `import ast`). Note que ela não faz contas como `2+3`: para aritmética de verdade seria preciso um parser de expressões — e esse é o trade-off que vale discutir.'
     validation:
       checks:
       - description: código arbitrário não é mais executado por calcular()

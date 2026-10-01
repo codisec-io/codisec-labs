@@ -30,6 +30,10 @@ tasks:
       - "Vá para `cd /app/repo`"
       - "Rode, guardando o log: `act -j test 2>&1 | tee /app/evidencias/act-falha.log` — a saída aparece ao vivo; a primeira execução pode levar até 3 minutos (o act baixa a imagem do runner e o Python do workflow)."
       - "Leia a saída: o job 'test' falha em algum ponto — identifique qual comando falhou."
+    hints:
+    - O act lê os workflows em `.github/workflows/` do repositório em que você está e roda cada job em containers, como o GitHub Actions faria. Ele precisa ser rodado na raiz do repositório.
+    - O repositório do lab é /app/repo. Rode `act -j test` a partir dele, com `2>&1 | tee` para ver a saída ao vivo e guardar uma cópia em /app/evidencias/act-falha.log. A primeira execução baixa imagens e demora.
+    - '`cd /app/repo && act -j test 2>&1 | tee /app/evidencias/act-falha.log` — no fim aparecem a linha `Failure - Main ...` e `Job ''test'' failed`.'
     validation:
       checks:
       - description: evidência /app/evidencias/act-falha.log salva
@@ -61,6 +65,10 @@ tasks:
       - "Repare em QUANDO o erro acontece: na coleta dos testes, antes de qualquer teste rodar. Erro nessa fase costuma ser ferramenta incompatível com o interpretador, não teste errado."
       - "Confirme as versões que o job usa de verdade: edite o workflow com `nano /app/repo/.github/workflows/test.yml`, adicione dois passos temporários que rodem `python --version` e `pytest --version` — eles precisam ficar depois da instalação das dependências e antes do passo que roda os testes, senão o job falha antes de chegar neles, e rode `act -j test 2>&1 | tee /app/evidencias/act-versoes.log`."
       - "Compare a versão do Python do job com a do pytest que o projeto instala. Procure nas notas de versão (changelog) do pytest a partir de qual versão aquele Python é suportado."
+    hints:
+    - O resumo final só diz QUE falhou; a causa está nas linhas antes dele. Repare em que fase o erro acontece (instalação, coleta, execução dos testes) e em quais versões de ferramentas o job está usando.
+    - 'Rode o job com `-v` guardando o log, procure a linha do erro (`grep -n -i error /app/evidencias/act-verbose.log`) e compare com o que o `pip install` instalou. Para confirmar versões, passos temporários `- run: python --version` e `- run: pytest --version` no workflow, entre a instalação e os testes, imprimem o que o job usa de verdade.'
+    - 'O erro `required field "lineno" missing from alias` é do pytest na coleta: a versão fixada em /app/repo/requirements.txt é anterior ao suporte ao Python que o job instala. Veja no changelog do pytest a partir de qual versão esse Python é suportado.'
     validation:
       checks:
       - description: evidência /app/evidencias/act-verbose.log salva
@@ -98,6 +106,10 @@ tasks:
       - "Rode `act -j test 2>&1 | tee /app/evidencias/act-sucesso.log` de novo (pode levar até 3 minutos)."
       - "Se adicionou passos temporários de depuração no workflow, pode removê-los."
     break_again_command: "cp /app/repo/requirements.txt.vulnerable /app/repo/requirements.txt"
+    hints:
+    - A causa está na lista de dependências do projeto, não nos testes nem no workflow. A correção é declarar uma versão compatível com o ambiente atual do job.
+    - Edite /app/repo/requirements.txt (`nano /app/repo/requirements.txt`) e rode `act -j test` de novo. Se ainda falhar, o log da validação fica em /tmp/codisec-validate-act.log.
+    - Troque a versão fixada do pytest por uma que suporte o Python do job — por exemplo, qualquer versão 7 ou mais nova (`pytest>=7`) — e rode `act -j test` até ver `Job succeeded`.
     validation:
       checks:
       - description: 'pipeline passa: `act -j test` termina com sucesso (roda o pipeline de verdade — pode levar até 3 minutos)'

@@ -26,6 +26,10 @@ tasks:
       - "Vá para o repositório: `cd /app/repo`"
       - "Rode, guardando o relatório: `gitleaks detect --source . -v 2>&1 | tee /app/evidencias/gitleaks.txt`"
       - "Observe que ele encontra pelo menos 2 achados: uma AWS key e uma senha de banco."
+    hints:
+    - O gitleaks procura padrões de credenciais no conteúdo E no histórico de commits de um repositório Git. Com `-v` ele mostra o detalhe de cada achado (arquivo, commit, regra).
+    - O repositório é /app/repo. Rode `gitleaks detect --source . -v` a partir dele e guarde a saída com `2>&1 | tee` em /app/evidencias/gitleaks.txt.
+    - '`cd /app/repo && gitleaks detect --source . -v 2>&1 | tee /app/evidencias/gitleaks.txt`'
     validation:
       checks:
       - description: evidência /app/evidencias/gitleaks.txt salva
@@ -47,6 +51,10 @@ tasks:
       - "Troque a linha `AWS_KEY = \"AKIA...\"` por `AWS_KEY = os.environ.get(\"AWS_KEY\")`."
       - "Adicione `import os` no topo do arquivo se ainda não existir."
       - "Rode `git -C /app/repo commit -am 'remove hardcoded secret'`."
+    hints:
+    - 'Credencial não fica no código: o programa lê de uma variável de ambiente (ou de um gerenciador de segredos) em tempo de execução. E a mudança só vale para o repositório depois de commitada.'
+    - Edite /app/repo/config.py para ler a chave com `os.environ.get(...)` (lembre do `import os`) e faça o commit com `git -C /app/repo commit -am '...'`. `git -C /app/repo status` mostra se falta commitar.
+    - Troque a linha da chave por `AWS_KEY = os.environ.get("AWS_KEY")`, adicione `import os` no topo e rode `git -C /app/repo commit -am 'remove hardcoded secret'`.
     validation:
       checks:
       - description: nenhuma chave AWS (AKIA...) no config.py atual
@@ -76,6 +84,10 @@ tasks:
     steps:
       - "Rode `gitleaks detect --source /app/repo -v 2>&1 | tee /app/evidencias/historico.txt` de novo (sem --no-git ou flags de branch única) e note que o achado no histórico ainda aparece — veja em qual commit."
       - "Rode `git -C /app/repo log --all -p -- config.py | grep AKIA` para ver a chave antiga ainda visível no histórico."
+    hints:
+    - Remover do arquivo cria um commit NOVO; os commits antigos continuam lá, com o conteúdo de antes. Scanners de secrets olham o histórico inteiro.
+    - Rode o gitleaks de novo depois do commit do passo 2, guardando a saída em /app/evidencias/historico.txt, e compare o campo `Commit:` do achado com `git -C /app/repo log --oneline`.
+    - '`gitleaks detect --source /app/repo -v 2>&1 | tee /app/evidencias/historico.txt` — o achado aponta para o commit inicial, não para o último. `git -C /app/repo log -p -- config.py` mostra a chave ainda visível no histórico.'
     validation:
       checks:
       - description: evidência /app/evidencias/historico.txt salva

@@ -23,6 +23,10 @@ tasks:
     steps:
       - "Veja o inventário: `cat /app/inventory.ini`"
       - "Teste a conexão e guarde a saída: `ansible all -i /app/inventory.ini -m ping | tee /app/evidencias/ping.txt`"
+    hints:
+    - 'O Ansible sempre precisa saber QUAIS máquinas controlar — essa lista é o inventário, passado com -i. O módulo `ping` não é o ping de rede: ele confirma que o Ansible consegue se conectar e executar Python no host.'
+    - 'Liste o diretório /app para achar o inventário deste lab e rode um comando ad-hoc: `ansible all -i <inventário> -m ping`. Guarde a saída com `tee` em /app/evidencias/ping.txt.'
+    - '`ansible all -i /app/inventory.ini -m ping | tee /app/evidencias/ping.txt` — a saída esperada traz `localhost | SUCCESS` e `"ping": "pong"`.'
     validation:
       checks:
       - description: evidência /app/evidencias/ping.txt salva
@@ -44,6 +48,10 @@ tasks:
       - "Crie `/app/playbook.yml` com `nano /app/playbook.yml` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
       - "Adicione: um play com `hosts: all`, e uma task usando o módulo `ansible.builtin.package` com `name: htop` e `state: present`."
       - "Rode: `ansible-playbook -i /app/inventory.ini /app/playbook.yml`"
+    hints:
+    - 'Um playbook é um arquivo YAML com uma lista de plays. Cada play diz EM QUAIS hosts agir (`hosts:`) e O QUE garantir (`tasks:`); cada tarefa chama um módulo com parâmetros. Indentação faz parte da sintaxe: use espaços, nunca tab.'
+    - O módulo para garantir um pacote instalado é `ansible.builtin.package` — veja os parâmetros com `ansible-doc ansible.builtin.package` (procure por `name` e `state`). Antes de rodar, `ansible-playbook -i /app/inventory.ini /app/playbook.yml --syntax-check` aponta erros de YAML com a linha.
+    - "Esqueleto (troque o que está entre < >):\n- hosts: all\n  tasks:\n    - name: <descreva a tarefa>\n      ansible.builtin.package:\n        name: <pacote>\n        state: <estado que significa 'instalado'>\nDepois rode `ansible-playbook -i /app/inventory.ini /app/playbook.yml`."
     validation:
       checks:
       - description: playbook /app/playbook.yml existe
@@ -72,6 +80,10 @@ tasks:
     steps:
       - "Rode o mesmo playbook de novo, guardando a saída: `ansible-playbook -i /app/inventory.ini /app/playbook.yml | tee /app/evidencias/segunda-execucao.txt`"
       - "Observe na saída que a task aparece como `ok=` em vez de `changed=` dessa vez."
+    hints:
+    - 'Idempotência: aplicar a mesma configuração de novo não deve mudar nada se o sistema já está no estado desejado. O resumo no fim da execução (PLAY RECAP) conta quantas tarefas mudaram algo.'
+    - Rode o mesmo comando do passo 2 sem editar o playbook e guarde a saída com `tee` em /app/evidencias/segunda-execucao.txt. Olhe o campo `changed=` no PLAY RECAP.
+    - '`ansible-playbook -i /app/inventory.ini /app/playbook.yml | tee /app/evidencias/segunda-execucao.txt` — o RECAP deve mostrar `changed=0`. Se mostrar `changed=1`, algo mudou entre as execuções: rode mais uma vez.'
     validation:
       checks:
       - description: evidência /app/evidencias/segunda-execucao.txt salva

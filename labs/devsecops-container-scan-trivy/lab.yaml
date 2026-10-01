@@ -30,6 +30,10 @@ tasks:
     steps:
       - "Rode, guardando o relatório: `trivy image app-vulneravel:old --severity HIGH,CRITICAL | tee /app/evidencias/scan.txt` — a primeira execução pode levar até 1 minuto, porque o trivy baixa o banco de CVEs (precisa de internet)."
       - "Leia a saída: cada linha mostra o pacote, a versão instalada, a versão corrigida e o ID da CVE."
+    hints:
+    - O trivy compara os pacotes de uma imagem com bancos públicos de vulnerabilidades. Ele recebe o nome da imagem (como aparece em `docker images`) e filtros de severidade. A primeira execução baixa o banco de CVEs e demora.
+    - Rode `trivy image <imagem>` na imagem antiga do lab com `--severity HIGH,CRITICAL` e guarde a tabela com `tee` em /app/evidencias/scan.txt. `docker images` lista as imagens disponíveis.
+    - '`trivy image app-vulneravel:old --severity HIGH,CRITICAL | tee /app/evidencias/scan.txt`'
     validation:
       checks:
       - description: evidência /app/evidencias/scan.txt salva
@@ -53,6 +57,10 @@ tasks:
     steps:
       - "Gere o relatório em JSON: `trivy image app-vulneravel:old --severity CRITICAL --format json --output /app/evidencias/critical-old.json`"
       - "Conte os achados críticos: `grep -c VulnerabilityID /app/evidencias/critical-old.json` — anote esse número para comparar depois da correção."
+    hints:
+    - Relatório em JSON é o formato para contar e comparar achados por script. O trivy escolhe o formato com `--format` e pode gravar direto num arquivo com `--output`.
+    - Gere o relatório só com severidade CRITICAL em JSON em /app/evidencias/critical-old.json; cada achado tem um campo `VulnerabilityID`, então dá para contar com `grep -c`.
+    - '`trivy image app-vulneravel:old --severity CRITICAL --format json --output /app/evidencias/critical-old.json` e `grep -c VulnerabilityID /app/evidencias/critical-old.json`.'
     validation:
       checks:
       - description: evidência /app/evidencias/critical-old.json salva
@@ -87,6 +95,10 @@ tasks:
       - "Troque a primeira linha `FROM debian:9` por `FROM debian:12-slim` (ou `FROM python:3.12-slim` se a imagem for baseada em Python)."
       - "Reconstrua: `docker build -t app-vulneravel:new /app`"
       - "Rode o scan na nova imagem: `trivy image app-vulneravel:new --severity CRITICAL --format json | grep -c VulnerabilityID`"
+    hints:
+    - A maior parte das CVEs vem da imagem BASE, não do seu código. Uma base fora de suporte (end of life) não recebe correções — o trivy avisa isso no log da execução.
+    - A base está na primeira linha (`FROM`) de /app/Dockerfile. Troque por uma versão mantida da mesma distribuição, reconstrua com `docker build -t app-vulneravel:new /app` e rode o trivy na imagem `:new`.
+    - Use `FROM debian:12-slim` (Debian mantido) no /app/Dockerfile, depois `docker build -t app-vulneravel:new /app` e `trivy image app-vulneravel:new --severity CRITICAL`.
     validation:
       checks:
       - description: imagem app-vulneravel:new existe

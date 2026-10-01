@@ -26,6 +26,10 @@ tasks:
       - "Rode: `curl -s -X POST http://localhost:5000/login -d 'user=alice' | tee /app/token.txt`"
       - "Decodifique o payload (parte do meio) com: `echo <parte2> | base64 -d`"
       - "Observe o campo `role: user` no payload."
+    hints:
+    - 'Um JWT tem três partes separadas por ponto: header, payload e assinatura, cada uma em base64url. O login da API devolve um token para o usuário informado.'
+    - Faça um POST em `/login` com `-d 'user=alice'` e guarde o token com `tee` em /app/token.txt. Para ler o payload, pegue a parte do meio (`cut -d. -f2`) e decodifique com `base64 -d`.
+    - '`curl -s -X POST http://localhost:5000/login -d ''user=alice'' | tee /app/token.txt` e depois `cut -d. -f2 /app/token.txt | base64 -d` (se reclamar de padding, acrescente `==` no fim).'
     validation:
       checks:
       - description: token salvo em /app/token.txt
@@ -48,6 +52,10 @@ tasks:
     steps:
       - "Rode o script pronto do lab: `python3 /app/forge_token.py` (ele monta o token alg=none pra você e imprime)."
       - "Use o token forjado e guarde a resposta: `curl -s http://localhost:5000/admin -H \"Authorization: Bearer $(python3 /app/forge_token.py)\" | tee /app/evidencias/admin.json`"
+    hints:
+    - O header do token diz qual algoritmo foi usado para assinar. O que acontece se o servidor confiar nesse campo e ele disser que NÃO há assinatura?
+    - 'O script /app/forge_token.py monta um token com `alg: none` e `role: admin`. Leia o script para entender as três partes e use o token no header `Authorization: Bearer ...` do endpoint /admin, guardando a resposta em /app/evidencias/admin.json.'
+    - '`curl -s http://localhost:5000/admin -H "Authorization: Bearer $(python3 /app/forge_token.py)" | tee /app/evidencias/admin.json`'
     validation:
       checks:
       - description: evidência /app/evidencias/admin.json salva
@@ -71,6 +79,10 @@ tasks:
       - "Localize a chamada `jwt.decode(...)` e adicione o parâmetro `algorithms=[\"HS256\"]` explicitamente."
       - "Reinicie com `supervisorctl restart flaskapp`."
     break_again_command: "cp /app/app.py.vulnerable /app/app.py && supervisorctl restart flaskapp"
+    hints:
+    - 'Quem verifica um token deve decidir qual algoritmo aceita — nunca deixar o próprio token decidir. Depois de editar, reinicie o serviço. Se o serviço não subir depois de reiniciar, não adivinhe: todo programa gerenciado pelo supervisor escreve a saída em algum lugar. Descubra onde lendo a configuração dele (`supervisorctl status` mostra o estado; os arquivos de configuração ficam no diretório do supervisor em /etc).'
+    - 'Em /app/app.py, procure a chamada que decodifica o token na rota /admin. A biblioteca do lab segue a API do PyJWT: `decode` aceita a lista de algoritmos permitidos.'
+    - Passe `algorithms=["HS256"]` na chamada `jwt.decode(...)`, salve e reinicie. O token forjado deve receber 401; um token de login normal continua recebendo 403 em /admin.
     validation:
       checks:
       - description: serviço flaskapp rodando no supervisor

@@ -28,6 +28,10 @@ tasks:
       - "Vá para `cd /app/exemplo`"
       - "Veja o conteúdo do Dockerfile com `cat Dockerfile`."
       - "Construa a imagem: `docker build -t meu-app:1.0 .`"
+    hints:
+    - '`docker build` lê um Dockerfile e o diretório ao redor dele (o contexto) e gera uma imagem. A tag (`-t nome:versão`) é o nome pelo qual você vai usar a imagem depois. Se o Docker interno não responder, o log dele fica em /var/log.'
+    - O Dockerfile do exercício está em /app/exemplo. Entre nesse diretório e rode `docker build` com a tag pedida no passo, passando `.` como contexto. Confira o resultado com `docker images`.
+    - '`cd /app/exemplo && docker build -t meu-app:1.0 .` e depois `docker images meu-app`.'
     validation:
       checks:
       - description: imagem meu-app:1.0 existe no Docker do lab
@@ -46,6 +50,10 @@ tasks:
       - "Rode: `docker run --name teste1 -d meu-app:1.0`"
       - "Escreva um arquivo dentro dele: `docker exec teste1 sh -c 'echo oi > /tmp/arquivo.txt'`"
       - "Confirme que o arquivo existe: `docker exec teste1 cat /tmp/arquivo.txt`"
+    hints:
+    - Um container é uma instância em execução de uma imagem. `-d` roda em segundo plano e `--name` dá um nome fixo, que os outros comandos usam para achá-lo.
+    - Suba o container com `docker run --name teste1 -d meu-app:1.0` e use `docker exec teste1 sh -c '...'` para rodar comandos DENTRO dele. `docker ps` mostra se ele está de pé.
+    - '`docker exec teste1 sh -c ''echo oi > /tmp/arquivo.txt''` e confira com `docker exec teste1 cat /tmp/arquivo.txt`.'
     validation:
       checks:
       - description: container teste1 rodando
@@ -74,6 +82,10 @@ tasks:
       - "Remova o container: `docker rm -f teste2`"
       - "Suba outro container NOVO com o mesmo volume: `docker run --name teste3 -v dados-persistentes:/dados -d meu-app:1.0`"
       - "Confirme que o arquivo ainda existe: `docker exec teste3 cat /dados/arquivo.txt`"
+    hints:
+    - Tudo que um container escreve no próprio sistema de arquivos some quando ele é removido. Um volume é armazenamento gerenciado pelo Docker que sobrevive ao container e pode ser montado em outro.
+    - Crie o volume com `docker volume create`, monte com `-v <volume>:/dados` no `docker run`, escreva o arquivo, remova o container com `docker rm -f` e suba um NOVO container com o mesmo `-v`. `docker inspect <container>` mostra os volumes montados (campo Mounts).
+    - 'Sequência: `docker rm -f teste1`, `docker volume create dados-persistentes`, `docker run --name teste2 -v dados-persistentes:/dados -d meu-app:1.0`, `docker exec teste2 sh -c ''echo persisto > /dados/arquivo.txt''`, `docker rm -f teste2`, `docker run --name teste3 -v dados-persistentes:/dados -d meu-app:1.0`, `docker exec teste3 cat /dados/arquivo.txt`.'
     validation:
       checks:
       - description: container teste2 foi removido

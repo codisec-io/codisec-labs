@@ -24,6 +24,10 @@ tasks:
     steps:
       - "No terminal ao lado, rode `curl -s http://localhost:5000/api/users/1/profile | tee /app/evidencias/recon.json` para ver o seu próprio perfil (usuário 1) — o `tee` mostra a resposta na tela e guarda uma cópia em `/app/evidencias/`, que é o que o validador confere."
       - "Observe a resposta JSON: contém nome, email e um campo `ssn_last4`."
+    hints:
+    - A API responde em localhost:5000 dentro do lab. Reconhecimento é só observar como ela responde a um pedido legítimo — o seu próprio perfil.
+    - Use `curl -s` no endpoint `/api/users/<id>/profile` com o seu id (1) e guarde a resposta com `tee` em /app/evidencias/recon.json.
+    - '`curl -s http://localhost:5000/api/users/1/profile | tee /app/evidencias/recon.json`'
     validation:
       checks:
       - description: evidência /app/evidencias/recon.json salva
@@ -43,6 +47,10 @@ tasks:
     steps:
       - "Rode `curl -s http://localhost:5000/api/users/2/profile | tee /app/evidencias/exploit.json`."
       - "Confirme que você recebeu o email e o ssn_last4 do usuário 2, sem nunca ter se autenticado como ele."
+    hints:
+    - O identificador do recurso está na própria URL. O que o servidor faz se você pedir um id que não é o seu?
+    - Repita o pedido do passo 1 trocando o id por outro número e guarde a resposta em /app/evidencias/exploit.json.
+    - '`curl -s http://localhost:5000/api/users/2/profile | tee /app/evidencias/exploit.json`'
     validation:
       checks:
       - description: evidência /app/evidencias/exploit.json salva
@@ -66,6 +74,10 @@ tasks:
       - "Adicione, logo no início da função: `if user_id != current_user_id(): abort(403)`"
       - "Salve e reinicie o serviço com `supervisorctl restart flaskapp`."
     break_again_command: "cp /app/app.py.vulnerable /app/app.py && supervisorctl restart flaskapp"
+    hints:
+    - 'A correção é no servidor: antes de devolver o perfil, ele precisa comparar o id pedido com quem está autenticado. Depois de editar, o serviço precisa ser reiniciado para carregar o código novo. Se o serviço não subir depois de reiniciar, não adivinhe: todo programa gerenciado pelo supervisor escreve a saída em algum lugar. Descubra onde lendo a configuração dele (`supervisorctl status` mostra o estado; os arquivos de configuração ficam no diretório do supervisor em /etc).'
+    - Edite /app/app.py (`nano /app/app.py`), na função que atende `/api/users/<id>/profile`. O app já tem uma função que diz quem é o usuário autenticado e já importa `abort` do Flask. Reinicie com `supervisorctl restart flaskapp`.
+    - 'No início de `get_profile(user_id)`: se `user_id` for diferente de `current_user_id()`, interrompa com `abort(403)`. Salve, reinicie e confira com `curl -i http://localhost:5000/api/users/2/profile`.'
     validation:
       checks:
       - description: serviço flaskapp rodando no supervisor

@@ -24,6 +24,10 @@ tasks:
     steps:
       - "Rode: `curl -s 'http://localhost:5000/search?q=teste' | tee /app/evidencias/recon.html` — o `tee` mostra a resposta na tela e guarda uma cópia em `/app/evidencias/`, que é o que o validador confere."
       - "Observe que o valor 'teste' aparece dentro do HTML retornado, sem nenhum tratamento."
+    hints:
+    - Pesquise um termo qualquer e veja ONDE ele aparece no HTML devolvido. O servidor responde em localhost:5000.
+    - Use `curl -s` no endpoint `/search?q=<termo>` e guarde o HTML com `tee` em /app/evidencias/recon.html.
+    - '`curl -s ''http://localhost:5000/search?q=teste'' | tee /app/evidencias/recon.html`'
     validation:
       checks:
       - description: evidência /app/evidencias/recon.html salva
@@ -45,6 +49,10 @@ tasks:
     steps:
       - "Rode: `curl -s 'http://localhost:5000/search?q=<script>alert(1)</script>' | tee /app/evidencias/exploit.html`"
       - "Confirme que a tag <script> aparece intacta na resposta, sem ser escapada para &lt;script&gt;."
+    hints:
+    - Se o termo volta para a página do jeito que você mandou, o que acontece se o termo for HTML — por exemplo, uma tag de script?
+    - Mande no parâmetro `q` uma tag `<script>` e guarde a resposta em /app/evidencias/exploit.html. Confira se a tag volta intacta ou escapada (&lt;).
+    - '`curl -s ''http://localhost:5000/search?q=<script>alert(1)</script>'' | tee /app/evidencias/exploit.html`'
     validation:
       checks:
       - description: evidência /app/evidencias/exploit.html salva
@@ -69,6 +77,10 @@ tasks:
       - "Troque a função que monta o HTML manualmente (`f-string` ou concatenação) por `render_template_string` com `{{ q }}` do Jinja2, que escapa automaticamente — ou aplique `markupsafe.escape(q)` antes de inserir no HTML."
       - "Reinicie com `supervisorctl restart flaskapp`."
     break_again_command: "cp /app/app.py.vulnerable /app/app.py && supervisorctl restart flaskapp"
+    hints:
+    - 'A defesa é escapar a saída: tudo que vem do usuário vira texto antes de entrar no HTML. Frameworks de template fazem isso sozinhos quando usados do jeito certo. Depois de editar, reinicie o serviço. Se o serviço não subir depois de reiniciar, não adivinhe: todo programa gerenciado pelo supervisor escreve a saída em algum lugar. Descubra onde lendo a configuração dele (`supervisorctl status` mostra o estado; os arquivos de configuração ficam no diretório do supervisor em /etc).'
+    - Em /app/app.py, a função da rota `/search` monta o HTML com f-string. O Flask tem `render_template_string` (Jinja2), que escapa variáveis em `{{ }}`; outra opção é `markupsafe.escape`. Reinicie com `supervisorctl restart flaskapp`.
+    - 'Troque a f-string por um template com `{{ q }}` renderizado via `render_template_string(TEMPLATE, q=q)` (importe de flask), ou aplique `escape(q)` antes de inserir. Confira com o curl do passo 2: a tag deve voltar como `&lt;script&gt;`.'
     validation:
       checks:
       - description: serviço flaskapp rodando no supervisor
