@@ -214,6 +214,11 @@
               "minLength": 10
             },
             "description": "Pistas progressivas do passo: [0] direção geral (onde olhar, que tipo de log existe — sem caminho), [1] arquivo ou comando específico, [2] quase a resposta. Servidas só por `codisec lab hint`; nunca renderizadas no site nem montadas no container."
+          },
+          "objective": {
+            "type": "string",
+            "minLength": 20,
+            "description": "Resultado esperado do passo, sem a sintaxe da solução."
           }
         }
       }
@@ -228,6 +233,11 @@
           "type": "string"
         }
       }
+    },
+    "story": {
+      "type": "string",
+      "minLength": 40,
+      "description": "História do caso: quem pediu, o que quebrou, qual o impacto. Parágrafos separados por linha em branco; aceita `código` e blocos ```."
     }
   }
 }

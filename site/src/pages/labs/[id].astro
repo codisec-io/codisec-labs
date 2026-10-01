@@ -2,7 +2,7 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import CopyButton from '../../components/CopyButton.astro';
-import { renderInlineMarkdown } from '../../lib/inlineMarkdown';
+import { renderBlockMarkdown, renderInlineMarkdown } from '../../lib/inlineMarkdown';
 import {
   failureOutput,
   hintCommand,
@@ -95,10 +95,26 @@ const difficultyLabel: Record<string, string> = {
       </div>
 
       <div>
+        {data.story && (
+          <div class="task-card lab-story">
+            <h3>O caso</h3>
+            <div class="lab-text" set:html={renderBlockMarkdown(data.story)} />
+          </div>
+        )}
         {data.tasks.map((task, i) => (
           <div class="task-card">
             <h3>{task.title}</h3>
-            <p class="theory" set:html={renderInlineMarkdown(task.theory)} />
+            {task.objective ? (
+              <>
+                <p class="task-section">Objetivo</p>
+                <div class="lab-text" set:html={renderBlockMarkdown(task.objective)} />
+                <p class="task-section">Conceito</p>
+                <div class="lab-text theory-text" set:html={renderBlockMarkdown(task.theory)} />
+                <p class="task-section">Como fazer — onde, como editar, como executar</p>
+              </>
+            ) : (
+              <p class="theory" set:html={renderInlineMarkdown(task.theory)} />
+            )}
             <ol>
               {task.steps.map((step) => <li set:html={renderInlineMarkdown(step)} />)}
             </ol>

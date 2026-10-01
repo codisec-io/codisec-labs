@@ -386,3 +386,26 @@ footer a:hover { color: var(--text); }
   font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--text);
   white-space: pre;
 }
+
+/* Estrutura didática do lab (FASE 4): história do caso e, por passo,
+   objetivo / conceito / como fazer. */
+.task-section {
+  font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--amber); margin: 16px 0 6px;
+}
+.task-card h3 + .task-section { margin-top: 4px; }
+.lab-text { font-size: 14.5px; color: var(--text); }
+.lab-text p { margin-bottom: 10px; }
+.lab-text code, .lab-story code {
+  background: var(--surface-2); border-radius: 3px; padding: 1px 5px;
+  font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--cyan);
+}
+.theory-text { color: var(--muted); }
+.lab-code {
+  background: var(--ink); border: 1px solid var(--hairline); border-radius: 4px;
+  padding: 10px 12px; margin: 0 0 12px; overflow-x: auto;
+}
+.lab-code code {
+  background: none !important; padding: 0 !important; white-space: pre;
+  font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--text) !important;
+}

@@ -37,6 +37,11 @@ for (const id of labIds) {
   const html = readFileSync(page, 'utf-8');
   const cmds = copyCommands(html);
 
+  test(`${id}: nenhum Markdown de ênfase cru (** ou *texto*) na página`, () => {
+    const visible = unescape(html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/g, ' '));
+    assert.ok(!/\*\*\S|\s\*[A-Za-zÀ-ú][^*\n]*\*\s/.test(visible), 'ênfase em Markdown não é renderizada — tire do lab.yaml');
+  });
+
   test(`${id}: blocos copiáveis de start, reset e hint`, () => {
     for (const c of [`codisec lab start ${id}`, `codisec lab reset ${id}`, `codisec lab hint ${id}`]) {
       assert.ok(cmds.includes(c), `faltou o bloco copiável "${c}" (achados: ${cmds.join(' | ')})`);

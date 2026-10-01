@@ -28,6 +28,7 @@ const labCheck = z.object({
 const labTask = z.object({
   id: z.string(),
   title: z.string(),
+  objective: z.string().optional(),
   theory: z.string(),
   steps: z.array(z.string()),
   break_again_command: z.string().optional(),
@@ -54,6 +55,7 @@ const labs = defineCollection({
     difficulty: z.enum(['beginner', 'intermediate', 'advanced']),
     duration: z.string(),
     description: z.string(),
+    story: z.string().optional(),
     image: z.string(),
     hostname: z.string().optional(),
     requires_privileged: z.boolean().default(false),
