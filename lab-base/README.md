@@ -4,7 +4,7 @@ Toda imagem de lab recebe a mesma camada:
 
 | O quê | Onde |
 |---|---|
-| Prompt `usuário@host:caminho#` (âmbar 256-cores 214 / ciano 80, códigos dentro de `\[ \]`) | `rootfs/etc/profile.d/codisec-prompt.sh`, carregado também pelo bashrc do sistema |
+| Prompt `usuário@host:caminho#` (âmbar negrito 256-cores 214 / ciano 80, códigos dentro de `\[ \]`) | `rootfs/etc/profile.d/codisec-prompt.sh`, carregado também pelo bashrc do sistema |
 | `nano` como editor (`EDITOR`/`VISUAL`), sem `vi`/`vim` no PATH | `install-base.sh` |
 | Locale `pt_BR.UTF-8` (`LANG`/`LC_ALL`) e `/etc/inputrc` com `convert-meta off` | `install-base.sh` + `ENV` do Dockerfile |
 | Validador `codisec` em `/usr/local/bin` (binário Go estático, mesmo da CLI) | estágio `cli-build` do `Dockerfile` |
@@ -16,6 +16,16 @@ Dois sabores:
   `COPY --from=ghcr.io/codisec-io/lab-base-layer / /` + `install-base.sh`.
 
 Build local: `make labs` na raiz (roda `make base` antes).
+
+## Prompt: feito para fundo escuro
+
+As cores (214 e 80, as mais próximas de `--amber` e `--cyan` na tabela
+de 256 cores, suportada também pelo Terminal.app do macOS) foram
+escolhidas para terminal de fundo escuro, como o do portal: contraste
+9,4:1 e 10,1:1 sobre `#0D1B2A`. Em fundo branco o contraste cai para
+~1,8:1 — nenhum âmbar/ciano da tabela de 256 cores passa de 3:1 ali. O
+negrito em `usuário@host` é só reforço visual, não correção de
+contraste. Não há variante para tema claro por enquanto.
 
 ## Teclado (ABNT2) e acentos
 

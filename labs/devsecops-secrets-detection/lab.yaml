@@ -9,6 +9,7 @@ description: >
   encontrar, remova do código e entenda por que remover do commit atual
   não basta.
 image: ghcr.io/codisec-io/lab-gitleaks:latest
+hostname: lab-gitleaks
 tags: [secrets, gitleaks, git, ci-cd, supply-chain]
 maintainers:
   - "Fernando <labs@codisec.com.br>"

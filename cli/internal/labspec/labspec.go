@@ -87,6 +87,7 @@ type Lab struct {
 	Duration             string   `json:"duration"`
 	Description          string   `json:"description"`
 	Image                string   `json:"image"`
+	Hostname             string   `json:"hostname,omitempty"`
 	ImagePublished       bool     `json:"image_published"`
 	RequiresPrivileged   bool     `json:"requires_privileged"`
 	RequiredCapabilities []string `json:"required_capabilities"`
@@ -152,10 +153,19 @@ func (c Checks) TaskIDs() []string {
 	return ids
 }
 
-// Hostname é o hostname do container do lab: "lab-" + o primeiro
-// trecho do id depois da categoria (devops-ansible-fundamentos →
-// lab-ansible). Aparece no prompt (root@lab-ansible:/app#) e em prints
-// de suporte — bem mais legível que o hash do container.
+// ContainerHostname é o hostname do container do lab: o campo
+// hostname do lab.yaml, ou, se ausente, o derivado do id (ver
+// Hostname). Aparece no prompt (root@lab-ansible:/app#) e em prints de
+// suporte — bem mais legível que o hash do container.
+func (l Lab) ContainerHostname() string {
+	if l.Hostname != "" {
+		return l.Hostname
+	}
+	return Hostname(l.ID)
+}
+
+// Hostname deriva um hostname do id: "lab-" + o primeiro trecho do id
+// depois da categoria (devops-ansible-fundamentos → lab-ansible).
 func Hostname(labID string) string {
 	short := labID
 	for _, prefix := range []string{"devsecops-", "devops-", "appsec-"} {

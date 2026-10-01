@@ -11,11 +11,14 @@ export VISUAL=nano
 [ -n "${BASH_VERSION-}" ] || return 0
 case $- in *i*) ;; *) return 0 ;; esac
 
-# usuário@host em âmbar (256 cores: 214 ≈ --amber #E8A33D) e caminho em
-# ciano (80 ≈ --cyan #4FC3D9), na paleta do portal. Todo código de cor
-# fica dentro de \[ \] — sem isso o readline conta os bytes de escape
-# como caracteres visíveis e sobrescreve o prompt ao quebrar a linha.
-PS1='\[\e[38;5;214m\]\u@\h\[\e[0m\]:\[\e[38;5;80m\]\w\[\e[0m\]\$ '
+# usuário@host em âmbar negrito (256 cores: 214 ≈ --amber #E8A33D;
+# negrito é só reforço visual) e caminho em ciano (80 ≈ --cyan #4FC3D9),
+# na paleta do portal. Desenhado para terminal de FUNDO ESCURO — em
+# fundo claro o contraste fica baixo (ver lab-base/README.md). Todo
+# código de cor fica dentro de \[ \] — sem isso o readline conta os
+# bytes de escape como caracteres visíveis e sobrescreve o prompt ao
+# quebrar a linha.
+PS1='\[\e[1;38;5;214m\]\u@\h\[\e[0m\]:\[\e[38;5;80m\]\w\[\e[0m\]\$ '
 
 # Reajusta COLUMNS/LINES depois de cada comando se o terminal mudar de
 # tamanho (padrão no bash 5, explícito aqui por garantia).

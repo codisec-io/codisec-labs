@@ -88,7 +88,7 @@ func TestHostname(t *testing.T) {
 		"devops-ansible-fundamentos":     "lab-ansible",
 		"devops-docker-fundamentos":      "lab-docker",
 		"appsec-idor-api":                "lab-idor",
-		"devsecops-container-scan-trivy": "lab-container",
+		"devsecops-container-scan-trivy": "lab-container", // derivado; o lab.yaml sobrescreve com lab-trivy
 		"semcategoria":                   "lab-semcategoria",
 	}
 	for id, want := range cases {
@@ -117,5 +117,14 @@ func TestChecksOmiteConteudoDidatico(t *testing.T) {
 	}
 	if _, ok := lab.Checks().FindTask("t1"); !ok {
 		t.Error("Checks() perdeu a task t1")
+	}
+}
+
+func TestContainerHostnameUsaCampoDoYaml(t *testing.T) {
+	if got := (Lab{ID: "devsecops-container-scan-trivy", Hostname: "lab-trivy"}).ContainerHostname(); got != "lab-trivy" {
+		t.Errorf("com hostname no yaml = %q, queria lab-trivy", got)
+	}
+	if got := (Lab{ID: "devops-ansible-fundamentos"}).ContainerHostname(); got != "lab-ansible" {
+		t.Errorf("sem hostname no yaml = %q, queria lab-ansible", got)
 	}
 }

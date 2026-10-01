@@ -8,6 +8,7 @@ description: >
   eval() escondidos no código. Rode semgrep, entenda os achados e
   corrija sem quebrar a aplicação.
 image: ghcr.io/codisec-io/lab-semgrep-python:latest
+hostname: lab-semgrep
 tags: [sast, semgrep, sql-injection, code-review]
 maintainers:
   - "Fernando <labs@codisec.com.br>"

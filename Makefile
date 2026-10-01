@@ -16,7 +16,8 @@ LABS_DIND   := devops-cicd-local-com-act devops-docker-fundamentos devsecops-con
 
 ## cli-test: go vet + go test (os testes de integração usam o Docker local)
 cli-test:
-	$(GO_RUN) sh -c 'go vet ./... && go test ./...'
+	docker run --rm -v "$(CURDIR)/cli":/src -w /src -v codisec-gomod:/go/pkg/mod -v codisec-gocache:/root/.cache/go-build \
+	  -v /var/run/docker.sock:/var/run/docker.sock $(GO_IMAGE) sh -c 'go vet ./... && go test -count=1 ./...'
 
 ## cli-linux: binário estático da CLI para linux/amd64 e linux/arm64 em dist/
 cli-linux:

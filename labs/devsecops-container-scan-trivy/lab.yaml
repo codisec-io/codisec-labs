@@ -11,6 +11,7 @@ description: >
   container do lab — ver docs/SECURITY.md) porque a task de correção
   builda uma nova imagem Docker de verdade.
 image: ghcr.io/codisec-io/lab-trivy-scan:latest
+hostname: lab-trivy
 requires_privileged: true
 tags: [trivy, container-security, cve, supply-chain]
 maintainers:

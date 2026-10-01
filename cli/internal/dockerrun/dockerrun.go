@@ -160,7 +160,7 @@ func (r *Runner) startWithCommand(ctx context.Context, lab labspec.Lab, stateDir
 	resp, err := r.cli.ContainerCreate(ctx,
 		&container.Config{
 			Image:        lab.Image,
-			Hostname:     labspec.Hostname(lab.ID),
+			Hostname:     lab.ContainerHostname(),
 			Cmd:          cmdOverride,
 			Labels:       map[string]string{LabLabelKey: lab.ID},
 			Tty:          false,
