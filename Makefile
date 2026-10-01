@@ -12,7 +12,7 @@ LABS_DEBIAN := appsec-idor-api appsec-jwt-alg-none appsec-ssrf-basics appsec-xss
                devsecops-sast-semgrep devsecops-secrets-detection
 LABS_DIND   := devops-cicd-local-com-act devops-docker-fundamentos devsecops-container-scan-trivy
 
-.PHONY: cli-test cli-linux cli-dev base labs test-validators
+.PHONY: cli-test cli-linux cli-dev base labs test-validators test-terminal
 
 ## cli-test: go vet + go test (os testes de integração usam o Docker local)
 cli-test:
@@ -43,6 +43,10 @@ cli-dev:
 ## test-validators: suíte dos validadores (inicial falha / resolvido passa) contra as imagens locais
 test-validators: cli-linux
 	python3 scripts/test_lab_validators.py
+
+## test-terminal: `stty size` correto na PRIMEIRA linha do `lab start`, com e sem ConsoleSize
+test-terminal: cli-dev
+	python3 scripts/test_terminal_size.py
 
 ## base: camada comum (lab-base-layer) e base Debian (lab-base-debian), arquitetura local
 base:

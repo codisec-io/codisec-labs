@@ -244,13 +244,16 @@ func (r *Runner) AttachInteractiveShell(ctx context.Context, labID string) error
 	}
 
 	stdinFd := int(os.Stdin.Fd())
-	stdoutFd := int(os.Stdout.Fd())
+	sizeFd, w, h, haveSize := terminalSize()
 
-	// Sem ConsoleSize o pty do container nasce 0x0: o bash assume 80
+	// Sem tamanho o pty do container nasce 0x0: o bash assume 80
 	// colunas e, num terminal mais largo ou mais estreito, quebra linha
 	// no lugar errado e sobrescreve o prompt ao redesenhar (P7).
+	// ConsoleSize no exec é só a primeira tentativa: daemons com API
+	// < 1.42 (ou que não o aplicam) ignoram o campo — por isso o resize
+	// explícito logo depois do start, mais abaixo.
 	var consoleSize *[2]uint
-	if w, h, err := term.GetSize(stdoutFd); err == nil && w > 0 && h > 0 {
+	if haveSize {
 		consoleSize = &[2]uint{uint(h), uint(w)}
 	}
 
@@ -278,13 +281,23 @@ func (r *Runner) AttachInteractiveShell(ctx context.Context, labID string) error
 	}
 	defer resp.Close()
 
-	// Repassa cada redimensionamento do terminal local pro pty do
-	// container enquanto a sessão durar.
+	resize := func(ctx context.Context, w, h int) error {
+		return r.cli.ContainerExecResize(ctx, execID.ID, container.ResizeOptions{Height: uint(h), Width: uint(w)})
+	}
+
 	resizeCtx, stopResize := context.WithCancel(ctx)
 	defer stopResize()
-	if consoleSize != nil {
-		go watchResize(resizeCtx, stdoutFd, func(w, h int) {
-			_ = r.cli.ContainerExecResize(resizeCtx, execID.ID, container.ResizeOptions{Height: uint(h), Width: uint(w)})
+	if sizeFd >= 0 {
+		// Tamanho inicial: enviado assim que o exec está ativo, com novas
+		// tentativas curtas (o daemon recusa o resize enquanto o processo
+		// do exec ainda não subiu). Mesmo padrão do `docker exec -it`.
+		if haveSize {
+			initialResize(resizeCtx, resize, w, h)
+		}
+		// Depois, repassa cada redimensionamento do terminal local
+		// enquanto a sessão durar.
+		go watchResize(resizeCtx, sizeFd, func(w, h int) {
+			_ = resize(resizeCtx, w, h)
 		})
 	}
 
@@ -322,6 +335,44 @@ func (r *Runner) AttachInteractiveShell(ctx context.Context, labID string) error
 		return ctx.Err()
 	}
 	return nil
+}
+
+// terminalSize lê o tamanho do terminal do usuário — do stdout e, se ele
+// não for um terminal (redirecionado), do stdin ou do stderr. Devolve o
+// fd que funcionou (pra acompanhar redimensionamentos) ou -1, e nunca
+// um tamanho 0x0.
+func terminalSize() (fd, width, height int, ok bool) {
+	for _, f := range []*os.File{os.Stdout, os.Stdin, os.Stderr} {
+		fd := int(f.Fd())
+		if !term.IsTerminal(fd) {
+			continue
+		}
+		w, h, err := term.GetSize(fd)
+		if err == nil && w > 0 && h > 0 {
+			return fd, w, h, true
+		}
+		return fd, 0, 0, false
+	}
+	return -1, 0, 0, false
+}
+
+// initialResize aplica o tamanho inicial ao pty do exec, tentando de novo
+// por até ~0,5 s se o daemon ainda não aceitar o resize. Tamanho 0x0
+// nunca é enviado.
+func initialResize(ctx context.Context, resize func(context.Context, int, int) error, w, h int) {
+	if w <= 0 || h <= 0 {
+		return
+	}
+	for attempt := 0; attempt < 10; attempt++ {
+		if err := resize(ctx, w, h); err == nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Duration(attempt+1) * 10 * time.Millisecond):
+		}
+	}
 }
 
 // ExecResult é o resultado de um comando não-interativo (validate/reset).
