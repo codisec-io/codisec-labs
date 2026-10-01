@@ -16,3 +16,4 @@ cli/dist/
 .claude/
 __pycache__/
 *.pyc
+dist/
