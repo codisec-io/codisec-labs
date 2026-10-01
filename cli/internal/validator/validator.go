@@ -56,7 +56,7 @@ func Run(task labspec.CheckTask, exec Exec, w io.Writer) (bool, error) {
 	if failed > 1 {
 		plural = "checagens falharam"
 	}
-	fmt.Fprintf(w, "✗ %d de %d %s. %s\n", failed, len(checks), plural, task.Validation.ErrorMessage)
+	fmt.Fprintf(w, "✗ %d de %d %s. %s\n", failed, len(checks), plural, task.Validation.Failure())
 	return false, nil
 }
 

@@ -85,6 +85,22 @@ pelo GoReleaser (`cli/.goreleaser.yml`).
 release via `api.github.com/repos/codisec-io/codisec-labs/releases/latest`
 — não precisa atualizar nada no site quando uma nova versão da CLI sai.
 
+## Ordem de publicação quando o formato do validador muda
+
+Labs com `validation.checks` (formato novo) só são validados pela CLI
+nova. A CLI antiga (≤ v0.1.1) recebe, no JSON publicado, um `command`
+que imprime o aviso de atualização e sai com 1 — nunca aprova um passo
+por engano (ver `site/scripts/legacy-compat.mjs` e `npm run
+test:compat`). Mesmo assim, publique nesta ordem:
+
+1. **Imagens com tag versionada** (ex.: `ghcr.io/codisec-io/lab-flask-idor:2026.10.1`),
+   multi-arquitetura (`linux/amd64,linux/arm64`), incluindo
+   `lab-base-layer` e `lab-base-debian`. **Não** sobrescreva `:latest`
+   ainda: quem tem a CLI antiga continua usando as imagens antigas.
+2. **CLI nova** (tag `v*.*.*` → GitHub Releases).
+3. **Site/catálogo** com os `lab.yaml` apontando para as tags
+   versionadas; só então mova `:latest` para as imagens novas.
+
 ## 3. Checklist pós-deploy
 
 - [ ] `https://codisec.com.br` abre com HTTPS válido

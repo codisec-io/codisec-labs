@@ -88,6 +88,19 @@ type Validation struct {
 	ExpectedOutputContains string  `json:"expected_output_contains,omitempty"`
 	SuccessMessage         string  `json:"success_message"`
 	ErrorMessage           string  `json:"error_message"`
+	// FailureMessage é a mensagem real de falha no JSON publicado: lá,
+	// error_message carrega o aviso de "atualize a CLI" para CLIs
+	// antigas (ver site/scripts/legacy-compat.mjs). No lab.yaml não
+	// existe — a mensagem fica em error_message.
+	FailureMessage string `json:"failure_message,omitempty"`
+}
+
+// Failure é a mensagem de falha do passo para a CLI atual.
+func (v Validation) Failure() string {
+	if v.FailureMessage != "" {
+		return v.FailureMessage
+	}
+	return v.ErrorMessage
 }
 
 // AllChecks devolve as checagens da validação, convertendo o formato

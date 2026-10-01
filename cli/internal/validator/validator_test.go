@@ -55,3 +55,33 @@ func TestRunTudoOk(t *testing.T) {
 		t.Errorf("ok=%v saída=%q", ok, sb.String())
 	}
 }
+
+// JSON publicado: command de topo e error_message são o aviso para CLIs
+// antigas; a CLI atual ignora o command (há checks) e usa failure_message.
+func TestRunIgnoraCompatibilidadeLegada(t *testing.T) {
+	task := labspec.CheckTask{
+		Title: "1. X",
+		Validation: labspec.Validation{
+			Checks:         []labspec.Check{{Description: "arquivo existe", Command: "check"}},
+			Command:        "echo 'atualize' >&2; exit 1",
+			ErrorMessage:   "Sua CLI codisec está desatualizada…",
+			FailureMessage: "O arquivo ainda não existe.",
+			SuccessMessage: "Feito.",
+		},
+	}
+	var ran []string
+	exec := func(cmd string) (int, string, error) {
+		ran = append(ran, cmd)
+		return 1, "", nil
+	}
+	var sb strings.Builder
+	if ok, _ := Run(task, exec, &sb); ok {
+		t.Fatal("deveria falhar")
+	}
+	if len(ran) != 1 || ran[0] != "check" {
+		t.Errorf("rodou %q; queria só a checagem, nunca o command legado", ran)
+	}
+	if !strings.HasSuffix(sb.String(), "✗ 1 de 1 checagens falhou. O arquivo ainda não existe.\n") {
+		t.Errorf("saída = %q", sb.String())
+	}
+}

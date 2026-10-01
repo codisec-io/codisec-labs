@@ -24,6 +24,7 @@
 // parcial/quebrado é pior que nenhum catálogo.
 
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { withLegacyCompat } from './legacy-compat.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
@@ -144,7 +145,7 @@ function main() {
 
   for (const lab of labs) {
     const labOut = {
-      ...lab,
+      ...withLegacyCompat(lab),
       image_published: isImagePublished(lab.image),
       requires_privileged: lab.requires_privileged ?? false,
       required_capabilities: lab.required_capabilities ?? [],
