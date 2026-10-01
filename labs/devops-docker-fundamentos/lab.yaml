@@ -2,14 +2,25 @@ id: devops-docker-fundamentos
 title: "Fundamentos de Docker — Imagens, Containers e Volumes"
 category: devops
 difficulty: beginner
-duration: 30m
+duration: 35m
 description: >
-  Lab de entrada pra quem nunca usou Docker: construa uma imagem, rode um
-  container, entenda a diferença entre container efêmero e dados
-  persistidos em volume. Roda em modo privilegiado (Docker-in-Docker
-  isolado dentro do próprio container do lab — ver
-  docs/SECURITY.md) porque o objetivo é você ter um Docker de verdade
-  pra praticar, sem mexer no Docker da sua máquina.
+  Lab de entrada para quem nunca usou Docker: construa uma imagem, rode um
+  container isolado e prove que dados em volume sobrevivem à remoção do
+  container. Roda em modo privilegiado (Docker-in-Docker isolado dentro do
+  próprio container do lab — ver docs/SECURITY.md) para você ter um Docker
+  de verdade, sem mexer no Docker da sua máquina.
+story: |
+  O serviço interno de relatórios da Codisec quebra quase toda sexta-feira
+  no deploy: cada servidor tem uma versão diferente das dependências, e o
+  que funciona na máquina de quem desenvolveu não funciona em produção. Na
+  última tentativa de contornar o problema rodando o serviço num container
+  improvisado, o time perdeu uma semana de relatórios — eles estavam
+  gravados dentro do container, que foi recriado.
+
+  O time de plataforma decidiu empacotar o serviço em uma imagem Docker e
+  guardar os relatórios fora do container. Antes da migração, você vai
+  provar na prática, num Docker isolado, os três conceitos de que ela
+  depende: imagem, container e volume.
 image: ghcr.io/codisec-io/lab-docker-fundamentos:latest
 requires_privileged: true
 tags: [docker, fundamentos, containers]
@@ -19,19 +30,35 @@ exposed_ports: []
 
 tasks:
   - id: build
-    title: "1. Construa uma imagem a partir de um Dockerfile"
+    title: "1. Construa a imagem a partir do Dockerfile"
+    objective: |
+      Ter no Docker do lab uma imagem chamada `meu-app` com a versão (tag)
+      `1.0`, construída a partir do Dockerfile que está em `/app/exemplo`.
     theory: |
-      Um Dockerfile descreve, camada por camada, como montar uma imagem.
-      `docker build` lê esse arquivo e produz uma imagem que pode rodar
-      em qualquer lugar que tenha Docker.
+      Um Dockerfile é a receita de uma imagem: cada linha é uma instrução
+      (`FROM` escolhe a imagem base, `CMD` define o que roda quando um
+      container sobe). `docker build` lê essa receita junto com um diretório —
+      o contexto — e produz uma imagem. A tag (`nome:versão`) é o nome pelo
+      qual você vai usar a imagem depois.
+
+      Exemplo de OUTRO projeto: construir a imagem `site` versão `2.0` a
+      partir do Dockerfile de `/srv/site` seria
+
+      ```
+      cd /srv/site
+      docker build -t site:2.0 .
+      ```
+
+      O ponto final é o contexto: "o diretório atual".
     steps:
-      - "Vá para `cd /app/exemplo`"
-      - "Veja o conteúdo do Dockerfile com `cat Dockerfile`."
-      - "Construa a imagem: `docker build -t meu-app:1.0 .`"
+      - "Onde: no terminal do lab (aberto por `codisec lab start devops-docker-fundamentos`), como root. Este lab tem um Docker próprio, isolado da sua máquina: tudo o que você criar com `docker` aqui some quando o lab é removido. Se o primeiro prompt mostrar \"Aguardando o Docker interno…\", espere a mensagem \"pronto\"."
+      - "Leia a receita antes de construir: `cat /app/exemplo/Dockerfile`. Quais são a imagem base e o comando que o container vai rodar?"
+      - "Construa a imagem pedida no objetivo a partir de `/app/exemplo`. Se precisar, `docker build --help` lista as opções (procure a de tag). A primeira construção baixa a imagem base pela internet e pode levar até 30 segundos."
+      - "Confira que a imagem existe: `docker images`. A coluna REPOSITORY mostra o nome e TAG a versão."
     hints:
-    - '`docker build` lê um Dockerfile e o diretório ao redor dele (o contexto) e gera uma imagem. A tag (`-t nome:versão`) é o nome pelo qual você vai usar a imagem depois. Se o Docker interno não responder, o log dele fica em /var/log.'
-    - O Dockerfile do exercício está em /app/exemplo. Entre nesse diretório e rode `docker build` com a tag pedida no passo, passando `.` como contexto. Confira o resultado com `docker images`.
-    - '`cd /app/exemplo && docker build -t meu-app:1.0 .` e depois `docker images meu-app`.'
+      - "A construção precisa de duas informações: onde está o Dockerfile (o contexto) e qual nome dar à imagem. Se o Docker não responder, o próprio daemon do lab registra o motivo num log — o aviso do primeiro prompt diz onde."
+      - "O contexto é `/app/exemplo`: entre nele com `cd` e use `.` como contexto. A opção de nome/tag do `docker build` é `-t nome:versão`."
+      - "`cd /app/exemplo && docker build -t meu-app:1.0 .` e depois `docker images meu-app`."
     validation:
       checks:
       - description: imagem meu-app:1.0 existe no Docker do lab
@@ -41,19 +68,38 @@ tasks:
       error_message: A imagem ainda não foi construída.
 
   - id: run
-    title: "2. Rode o container e entenda o isolamento"
+    title: "2. Rode um container e escreva dentro dele"
+    objective: |
+      Ter um container chamado `teste1`, criado a partir de `meu-app:1.0` e
+      rodando em segundo plano, com o arquivo `/tmp/arquivo.txt` contendo o
+      texto `oi` — escrito dentro do container.
     theory: |
-      Cada container roda isolado: tem seu próprio filesystem, processos
-      e (por padrão) rede. Escrever um arquivo dentro do container NÃO
-      afeta o host nem outros containers.
+      Um container é uma instância em execução de uma imagem, com sistema de
+      arquivos, processos e rede próprios. Escrever um arquivo dentro dele não
+      afeta o host nem outros containers. Com `--name` você dá um nome fixo ao
+      container, e `-d` o deixa rodando em segundo plano.
+
+      Para executar um comando DENTRO de um container que já está rodando,
+      use `docker exec <container> <comando>`. Quando o comando tem
+      redirecionamento (`>`), passe-o para um shell do container:
+      `docker exec <container> sh -c '<comando>'`.
+
+      Exemplo de OUTRO caso: subir um container `web` a partir da imagem
+      `site:2.0` e listar o diretório `/srv` dentro dele:
+
+      ```
+      docker run --name web -d site:2.0
+      docker exec web ls /srv
+      ```
     steps:
-      - "Rode: `docker run --name teste1 -d meu-app:1.0`"
-      - "Escreva um arquivo dentro dele: `docker exec teste1 sh -c 'echo oi > /tmp/arquivo.txt'`"
-      - "Confirme que o arquivo existe: `docker exec teste1 cat /tmp/arquivo.txt`"
+      - "Onde: no terminal do lab, depois do passo 1 (a imagem `meu-app:1.0` precisa existir)."
+      - "Suba o container pedido no objetivo, em segundo plano. `docker ps` lista os containers rodando; `docker ps -a` mostra também os parados."
+      - "Escreva o arquivo pedido dentro do container usando `docker exec` com `sh -c`, e depois leia-o com `docker exec` para conferir."
+      - "Repare: `ls /tmp/arquivo.txt` no terminal do lab (fora do container `teste1`) não encontra o arquivo — ele existe só dentro do container."
     hints:
-    - Um container é uma instância em execução de uma imagem. `-d` roda em segundo plano e `--name` dá um nome fixo, que os outros comandos usam para achá-lo.
-    - Suba o container com `docker run --name teste1 -d meu-app:1.0` e use `docker exec teste1 sh -c '...'` para rodar comandos DENTRO dele. `docker ps` mostra se ele está de pé.
-    - '`docker exec teste1 sh -c ''echo oi > /tmp/arquivo.txt''` e confira com `docker exec teste1 cat /tmp/arquivo.txt`.'
+      - "São duas ações: criar o container a partir da imagem (com nome e em segundo plano) e, depois, rodar um comando dentro dele. Se o container não aparecer em `docker ps`, `docker logs teste1` mostra o que ele imprimiu antes de parar."
+      - "Crie com `docker run --name teste1 -d meu-app:1.0`. Para escrever, `docker exec teste1 sh -c '...'` com um `echo` redirecionado para o arquivo."
+      - "`docker exec teste1 sh -c 'echo oi > /tmp/arquivo.txt'` e confira com `docker exec teste1 cat /tmp/arquivo.txt`."
     validation:
       checks:
       - description: container teste1 rodando
@@ -69,23 +115,38 @@ tasks:
 
   - id: volumes
     title: "3. Persista dados com um volume"
+    objective: |
+      Provar que um dado sobrevive à remoção do container: no fim, o
+      container `teste2` não existe mais, e um container NOVO chamado
+      `teste3` (de `meu-app:1.0`) enxerga, no volume `dados-persistentes`
+      montado em `/dados`, o arquivo `/dados/arquivo.txt` com o texto
+      `persisto` — escrito pelo `teste2` antes de ser removido.
     theory: |
-      Se você remover o container, tudo que foi escrito no filesystem dele
-      some junto — é efêmero por padrão. Volumes resolvem isso: montam um
-      espaço de armazenamento gerenciado pelo Docker que sobrevive à
-      remoção do container.
+      Tudo que um container escreve no próprio sistema de arquivos some quando
+      ele é removido — foi assim que o time perdeu os relatórios. Um volume é
+      um armazenamento gerenciado pelo Docker, separado do container: pode ser
+      montado num diretório de qualquer container e continua existindo quando
+      o container é apagado.
+
+      Volumes têm comandos próprios (`docker volume create`, `docker volume
+      ls`) e são montados na criação do container com `-v <volume>:<diretório>`.
+      Exemplo de OUTRO caso: um container `banco` com o volume `pgdata`
+      montado em `/var/lib/dados`:
+
+      ```
+      docker volume create pgdata
+      docker run --name banco -v pgdata:/var/lib/dados -d site:2.0
+      ```
     steps:
-      - "Remova o container anterior: `docker rm -f teste1`"
-      - "Crie um volume: `docker volume create dados-persistentes`"
-      - "Rode um novo container montando o volume: `docker run --name teste2 -v dados-persistentes:/dados -d meu-app:1.0`"
-      - "Escreva um arquivo no volume: `docker exec teste2 sh -c 'echo persisto > /dados/arquivo.txt'`"
-      - "Remova o container: `docker rm -f teste2`"
-      - "Suba outro container NOVO com o mesmo volume: `docker run --name teste3 -v dados-persistentes:/dados -d meu-app:1.0`"
-      - "Confirme que o arquivo ainda existe: `docker exec teste3 cat /dados/arquivo.txt`"
+      - "Onde: no terminal do lab, depois do passo 2. A ordem importa: siga os itens abaixo na sequência."
+      - "Remova o container do passo 2 (`docker rm --help` mostra a opção que força a remoção de um container rodando) e crie o volume `dados-persistentes`."
+      - "Suba o container `teste2` a partir de `meu-app:1.0` com o volume montado em `/dados`, e escreva nele o arquivo pedido no objetivo (mesma técnica do passo 2)."
+      - "Remova o `teste2`. Depois, suba um container NOVO, `teste3`, com o mesmo volume no mesmo diretório."
+      - "Confira dentro do `teste3` que o arquivo está lá. `docker inspect teste3` mostra, no campo `Mounts`, qual volume está montado e onde."
     hints:
-    - Tudo que um container escreve no próprio sistema de arquivos some quando ele é removido. Um volume é armazenamento gerenciado pelo Docker que sobrevive ao container e pode ser montado em outro.
-    - Crie o volume com `docker volume create`, monte com `-v <volume>:/dados` no `docker run`, escreva o arquivo, remova o container com `docker rm -f` e suba um NOVO container com o mesmo `-v`. `docker inspect <container>` mostra os volumes montados (campo Mounts).
-    - 'Sequência: `docker rm -f teste1`, `docker volume create dados-persistentes`, `docker run --name teste2 -v dados-persistentes:/dados -d meu-app:1.0`, `docker exec teste2 sh -c ''echo persisto > /dados/arquivo.txt''`, `docker rm -f teste2`, `docker run --name teste3 -v dados-persistentes:/dados -d meu-app:1.0`, `docker exec teste3 cat /dados/arquivo.txt`.'
+      - "O dado precisa estar fora do container: num volume criado antes, montado no container que escreve e, depois, no container novo. Se algo não aparecer, `docker inspect <container>` (campo Mounts) mostra o que está montado de verdade."
+      - "Comandos: `docker rm -f teste1`, `docker volume create dados-persistentes`, e `docker run` com `--name`, `-v dados-persistentes:/dados` e `-d`. Escreva com `docker exec ... sh -c 'echo ... > /dados/arquivo.txt'`."
+      - "Sequência: `docker rm -f teste1`; `docker volume create dados-persistentes`; `docker run --name teste2 -v dados-persistentes:/dados -d meu-app:1.0`; `docker exec teste2 sh -c 'echo persisto > /dados/arquivo.txt'`; `docker rm -f teste2`; `docker run --name teste3 -v dados-persistentes:/dados -d meu-app:1.0`; `docker exec teste3 cat /dados/arquivo.txt`."
     validation:
       checks:
       - description: container teste2 foi removido
