@@ -4,6 +4,8 @@
 // dois precisam mudar junto.
 package labspec
 
+import "strings"
+
 // CatalogEntry é uma entrada do índice em /catalog.json — leve, sem as
 // tasks completas (essas só existem no /labs/<id>.json de cada lab).
 type CatalogEntry struct {
@@ -37,6 +39,27 @@ type Validation struct {
 	ExpectedOutputContains string `json:"expected_output_contains,omitempty"`
 	SuccessMessage         string `json:"success_message"`
 	ErrorMessage           string `json:"error_message"`
+}
+
+// Passed diz se o resultado de validation.command satisfaz a
+// validação. Mesma regra no host (docker exec) e dentro do container
+// (codisec lab validate rodando lá) — por isso mora aqui, não em cmd/.
+func (v Validation) Passed(exitCode int, output string) bool {
+	if v.ExpectedExitCode != nil {
+		if exitCode != *v.ExpectedExitCode {
+			return false
+		}
+	} else if v.ExpectedOutputContains == "" {
+		// Nem exit code nem saída esperada foram declarados no
+		// lab.yaml — cai pro padrão mais comum: sucesso é sair com 0.
+		if exitCode != 0 {
+			return false
+		}
+	}
+	if v.ExpectedOutputContains != "" && !strings.Contains(output, v.ExpectedOutputContains) {
+		return false
+	}
+	return true
 }
 
 // Task é uma tarefa dentro de um lab (theory → steps → validation).
@@ -82,6 +105,69 @@ func (l Lab) FindTask(taskID string) (Task, bool) {
 		}
 	}
 	return Task{}, false
+}
+
+// CheckTask e Checks são o subconjunto do lab que vai pra DENTRO do
+// container (/etc/codisec/lab.json, montado só-leitura pela CLI do
+// host): só o necessário pro `codisec lab validate/reset` rodar lá
+// dentro. Teoria, passos e pistas ficam de fora de propósito — pista é
+// servida só pela CLI do host.
+type CheckTask struct {
+	ID         string     `json:"id"`
+	Title      string     `json:"title"`
+	Validation Validation `json:"validation"`
+}
+
+type Checks struct {
+	ID       string      `json:"id"`
+	Tasks    []CheckTask `json:"tasks"`
+	Recovery Recovery    `json:"recovery"`
+}
+
+// Checks extrai do lab completo só o que o container precisa.
+func (l Lab) Checks() Checks {
+	c := Checks{ID: l.ID, Recovery: l.Recovery}
+	for _, t := range l.Tasks {
+		c.Tasks = append(c.Tasks, CheckTask{ID: t.ID, Title: t.Title, Validation: t.Validation})
+	}
+	return c
+}
+
+// FindTask procura uma task pelo id nas checagens.
+func (c Checks) FindTask(taskID string) (CheckTask, bool) {
+	for _, t := range c.Tasks {
+		if t.ID == taskID {
+			return t, true
+		}
+	}
+	return CheckTask{}, false
+}
+
+// TaskIDs lista os ids das tasks, na ordem — usado em mensagens de erro.
+func (c Checks) TaskIDs() []string {
+	ids := make([]string, 0, len(c.Tasks))
+	for _, t := range c.Tasks {
+		ids = append(ids, t.ID)
+	}
+	return ids
+}
+
+// Hostname é o hostname do container do lab: "lab-" + o primeiro
+// trecho do id depois da categoria (devops-ansible-fundamentos →
+// lab-ansible). Aparece no prompt (root@lab-ansible:/app#) e em prints
+// de suporte — bem mais legível que o hash do container.
+func Hostname(labID string) string {
+	short := labID
+	for _, prefix := range []string{"devsecops-", "devops-", "appsec-"} {
+		if strings.HasPrefix(short, prefix) {
+			short = strings.TrimPrefix(short, prefix)
+			break
+		}
+	}
+	if i := strings.Index(short, "-"); i > 0 {
+		short = short[:i]
+	}
+	return "lab-" + short
 }
 
 // ContainerName é o nome fixo do container Docker de um lab — permite

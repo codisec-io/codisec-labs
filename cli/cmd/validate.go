@@ -9,39 +9,73 @@ import (
 
 	"github.com/codisec-io/codisec-labs/cli/internal/catalog"
 	"github.com/codisec-io/codisec-labs/cli/internal/dockerrun"
+	"github.com/codisec-io/codisec-labs/cli/internal/inlab"
 	"github.com/codisec-io/codisec-labs/cli/internal/labspec"
+	"github.com/codisec-io/codisec-labs/cli/internal/labstate"
 )
 
 func newValidateCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "validate <id> <task-id>",
-		Short: "Roda a validação de uma task e diz se ela passou",
+		Short: "Roda a validação de uma task e diz se ela passou (funciona dentro do lab e na sua máquina)",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ctx := cmd.Context()
 			id, taskID := args[0], args[1]
 
-			lab, err := catalog.NewClient().FetchLab(ctx, id)
-			if err != nil {
-				return err
-			}
-			task, ok := lab.FindTask(taskID)
-			if !ok {
-				return fmt.Errorf("task %q não existe no lab %q", taskID, id)
+			var (
+				checks   *labspec.Checks
+				exitCode int
+				output   string
+			)
+
+			if inlab.Active() {
+				// Dentro do container: roda a checagem direto no sistema,
+				// lendo o lab.json montado pela CLI do host.
+				c, err := inlab.Load(id)
+				if err != nil {
+					return err
+				}
+				checks = c
+				task, err := findCheckTask(checks, taskID)
+				if err != nil {
+					return err
+				}
+				exitCode, output, err = inlab.Run(task.Validation.Command)
+				if err != nil {
+					return err
+				}
+			} else {
+				ctx := cmd.Context()
+				lab, err := catalog.NewClient().FetchLab(ctx, id)
+				if err != nil {
+					return err
+				}
+				// Mantém o lab.json montado no container em dia com o catálogo.
+				if _, err := labstate.Write(*lab); err != nil {
+					return err
+				}
+				c := lab.Checks()
+				checks = &c
+				task, err := findCheckTask(checks, taskID)
+				if err != nil {
+					return err
+				}
+
+				runner, err := dockerrun.NewRunner()
+				if err != nil {
+					return err
+				}
+				defer runner.Close()
+
+				result, err := runner.RunCommand(ctx, lab.ID, task.Validation.Command)
+				if err != nil {
+					return err
+				}
+				exitCode, output = result.ExitCode, result.Output
 			}
 
-			runner, err := dockerrun.NewRunner()
-			if err != nil {
-				return err
-			}
-			defer runner.Close()
-
-			result, err := runner.RunCommand(ctx, lab.ID, task.Validation.Command)
-			if err != nil {
-				return err
-			}
-
-			if validationPassed(task.Validation, result) {
+			task, _ := checks.FindTask(taskID)
+			if task.Validation.Passed(exitCode, output) {
 				fmt.Println("✓ " + task.Validation.SuccessMessage)
 				return nil
 			}
@@ -51,20 +85,10 @@ func newValidateCmd() *cobra.Command {
 	}
 }
 
-func validationPassed(v labspec.Validation, result dockerrun.ExecResult) bool {
-	if v.ExpectedExitCode != nil {
-		if result.ExitCode != *v.ExpectedExitCode {
-			return false
-		}
-	} else if v.ExpectedOutputContains == "" {
-		// Nem exit code nem saída esperada foram declarados no
-		// lab.yaml — cai pro padrão mais comum: sucesso é sair com 0.
-		if result.ExitCode != 0 {
-			return false
-		}
+func findCheckTask(c *labspec.Checks, taskID string) (labspec.CheckTask, error) {
+	task, ok := c.FindTask(taskID)
+	if !ok {
+		return task, fmt.Errorf("task %q não existe no lab %q (tasks: %s)", taskID, c.ID, strings.Join(c.TaskIDs(), ", "))
 	}
-	if v.ExpectedOutputContains != "" && !strings.Contains(result.Output, v.ExpectedOutputContains) {
-		return false
-	}
-	return true
+	return task, nil
 }

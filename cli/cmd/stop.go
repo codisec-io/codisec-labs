@@ -4,6 +4,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/codisec-io/codisec-labs/cli/internal/dockerrun"
+	"github.com/codisec-io/codisec-labs/cli/internal/inlab"
 )
 
 func newStopCmd() *cobra.Command {
@@ -12,6 +13,9 @@ func newStopCmd() *cobra.Command {
 		Short: "Derruba e remove o container do lab",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if inlab.Active() {
+				return errDentroDoLab("stop", args[0])
+			}
 			ctx := cmd.Context()
 			runner, err := dockerrun.NewRunner()
 			if err != nil {

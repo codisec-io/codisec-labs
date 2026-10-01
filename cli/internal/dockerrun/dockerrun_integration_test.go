@@ -56,7 +56,7 @@ func TestLifecycle(t *testing.T) {
 		_ = r.StopAndRemove(cleanupCtx, lab.ID)
 	})
 
-	if err := r.startWithCommand(ctx, lab, []string{"sleep", "300"}); err != nil {
+	if err := r.startWithCommand(ctx, lab, "", []string{"sleep", "300"}); err != nil {
 		t.Fatalf("StartContainer: %v", err)
 	}
 
@@ -70,6 +70,15 @@ func TestLifecycle(t *testing.T) {
 	}
 	if !strings.Contains(result.Output, "hello-codisec") {
 		t.Errorf("output = %q, queria conter hello-codisec", result.Output)
+	}
+
+	// Hostname fixo derivado do id (aparece no prompt do lab).
+	result, err = r.RunCommand(ctx, lab.ID, "hostname")
+	if err != nil {
+		t.Fatalf("RunCommand hostname: %v", err)
+	}
+	if got := strings.TrimSpace(result.Output); got != "lab-e2e" {
+		t.Errorf("hostname = %q, queria lab-e2e", got)
 	}
 
 	// Uma validação que deve falhar (exit code != 0).

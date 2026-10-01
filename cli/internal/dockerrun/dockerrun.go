@@ -17,6 +17,7 @@ import (
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/image"
+	"github.com/docker/docker/api/types/mount"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/stdcopy"
@@ -24,6 +25,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/codisec-io/codisec-labs/cli/internal/labspec"
+	"github.com/codisec-io/codisec-labs/cli/internal/labstate"
 )
 
 // LabLabelKey marca todo container criado pela CLI com o id do lab —
@@ -97,16 +99,18 @@ func portBindings(ports []int) (nat.PortSet, nat.PortMap) {
 }
 
 // StartContainer sobe (ou reaproveita, se já estiver rodando) o
-// container do lab, usando o CMD/ENTRYPOINT padrão da imagem.
-func (r *Runner) StartContainer(ctx context.Context, lab labspec.Lab) error {
-	return r.startWithCommand(ctx, lab, nil)
+// container do lab, usando o CMD/ENTRYPOINT padrão da imagem. stateDir
+// é o diretório do host com o lab.json (ver internal/labstate), montado
+// só-leitura em /etc/codisec pro `codisec` de dentro do lab.
+func (r *Runner) StartContainer(ctx context.Context, lab labspec.Lab, stateDir string) error {
+	return r.startWithCommand(ctx, lab, stateDir, nil)
 }
 
 // startWithCommand é a implementação real de StartContainer, com um
 // override opcional de Cmd — usado pelos testes de integração pra subir
 // uma imagem genérica (alpine) que não tem um processo de longa duração
 // por padrão, sem duplicar a lógica de criação de container.
-func (r *Runner) startWithCommand(ctx context.Context, lab labspec.Lab, cmdOverride []string) error {
+func (r *Runner) startWithCommand(ctx context.Context, lab labspec.Lab, stateDir string, cmdOverride []string) error {
 	name := labspec.ContainerName(lab.ID)
 
 	existing, err := r.findContainer(ctx, name)
@@ -143,9 +147,20 @@ func (r *Runner) startWithCommand(ctx context.Context, lab labspec.Lab, cmdOverr
 		capAdd = lab.RequiredCapabilities
 	}
 
+	var mounts []mount.Mount
+	if stateDir != "" {
+		mounts = append(mounts, mount.Mount{
+			Type:     mount.TypeBind,
+			Source:   stateDir,
+			Target:   labstate.MountTarget,
+			ReadOnly: true,
+		})
+	}
+
 	resp, err := r.cli.ContainerCreate(ctx,
 		&container.Config{
 			Image:        lab.Image,
+			Hostname:     labspec.Hostname(lab.ID),
 			Cmd:          cmdOverride,
 			Labels:       map[string]string{LabLabelKey: lab.ID},
 			Tty:          false,
@@ -164,6 +179,7 @@ func (r *Runner) startWithCommand(ctx context.Context, lab labspec.Lab, cmdOverr
 			// cmd/start.go. Ver docs/SECURITY.md, "Labs que exigem
 			// capabilities específicas".
 			CapAdd: capAdd,
+			Mounts: mounts,
 		},
 		&network.NetworkingConfig{},
 		nil,
@@ -181,6 +197,19 @@ func (r *Runner) startWithCommand(ctx context.Context, lab labspec.Lab, cmdOverr
 	return nil
 }
 
+// IsRunning diz se o container do lab existe e está rodando.
+func (r *Runner) IsRunning(ctx context.Context, labID string) (bool, error) {
+	id, err := r.findContainer(ctx, labspec.ContainerName(labID))
+	if err != nil || id == "" {
+		return false, err
+	}
+	insp, err := r.cli.ContainerInspect(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("inspecionando container do lab: %w", err)
+	}
+	return insp.State != nil && insp.State.Running, nil
+}
+
 func (r *Runner) findContainer(ctx context.Context, name string) (string, error) {
 	containers, err := r.cli.ContainerList(ctx, container.ListOptions{
 		All:     true,
@@ -195,8 +224,9 @@ func (r *Runner) findContainer(ctx context.Context, name string) (string, error)
 	return containers[0].ID, nil
 }
 
-// shellCommand escolhe bash se existir, senão cai pra sh — a maioria
-// das imagens de lab não garante bash instalado.
+// shellCommand escolhe bash se existir, senão cai pra sh. As imagens
+// atuais têm bash (lab-base/install-base.sh); o sh fica pra imagens
+// antigas ainda em cache na máquina do usuário.
 var shellCommand = []string{"sh", "-c", "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi"}
 
 // AttachInteractiveShell abre um terminal local de verdade dentro do
@@ -213,24 +243,51 @@ func (r *Runner) AttachInteractiveShell(ctx context.Context, labID string) error
 		return fmt.Errorf("container %s não encontrado — rode `codisec lab start %s` primeiro", name, labID)
 	}
 
+	stdinFd := int(os.Stdin.Fd())
+	stdoutFd := int(os.Stdout.Fd())
+
+	// Sem ConsoleSize o pty do container nasce 0x0: o bash assume 80
+	// colunas e, num terminal mais largo ou mais estreito, quebra linha
+	// no lugar errado e sobrescreve o prompt ao redesenhar (P7).
+	var consoleSize *[2]uint
+	if w, h, err := term.GetSize(stdoutFd); err == nil && w > 0 && h > 0 {
+		consoleSize = &[2]uint{uint(h), uint(w)}
+	}
+
+	termName := os.Getenv("TERM")
+	if termName == "" || termName == "dumb" {
+		termName = "xterm-256color"
+	}
+
 	execID, err := r.cli.ContainerExecCreate(ctx, containerID, container.ExecOptions{
 		Cmd:          shellCommand,
 		AttachStdin:  true,
 		AttachStdout: true,
 		AttachStderr: true,
 		Tty:          true,
+		ConsoleSize:  consoleSize,
+		Env:          []string{"TERM=" + termName},
 	})
 	if err != nil {
 		return fmt.Errorf("criando sessão de terminal: %w", err)
 	}
 
-	resp, err := r.cli.ContainerExecAttach(ctx, execID.ID, container.ExecAttachOptions{Tty: true})
+	resp, err := r.cli.ContainerExecAttach(ctx, execID.ID, container.ExecAttachOptions{Tty: true, ConsoleSize: consoleSize})
 	if err != nil {
 		return fmt.Errorf("conectando terminal: %w", err)
 	}
 	defer resp.Close()
 
-	stdinFd := int(os.Stdin.Fd())
+	// Repassa cada redimensionamento do terminal local pro pty do
+	// container enquanto a sessão durar.
+	resizeCtx, stopResize := context.WithCancel(ctx)
+	defer stopResize()
+	if consoleSize != nil {
+		go watchResize(resizeCtx, stdoutFd, func(w, h int) {
+			_ = r.cli.ContainerExecResize(resizeCtx, execID.ID, container.ResizeOptions{Height: uint(h), Width: uint(w)})
+		})
+	}
+
 	if term.IsTerminal(stdinFd) {
 		oldState, err := term.MakeRaw(stdinFd)
 		if err == nil {
