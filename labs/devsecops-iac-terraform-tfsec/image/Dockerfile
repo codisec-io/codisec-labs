@@ -19,8 +19,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-RUN curl -sSL -o /usr/local/bin/tfsec \
-        https://github.com/aquasecurity/tfsec/releases/download/v1.28.13/tfsec-linux-amd64 \
+# TARGETARCH (amd64/arm64) vem do BuildKit: baixa o binário da
+# arquitetura da imagem — num Mac com chip Apple o lab roda arm64 nativo.
+ARG TARGETARCH=amd64
+RUN curl -fsSL -o /usr/local/bin/tfsec \
+        "https://github.com/aquasecurity/tfsec/releases/download/v1.28.13/tfsec-linux-${TARGETARCH}" \
     && chmod +x /usr/local/bin/tfsec
 
 WORKDIR /app
