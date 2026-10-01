@@ -23,6 +23,27 @@ LABS_DIR = ROOT / "labs"
 SCHEMA_PATH = LABS_DIR / "schema.json"
 
 
+class _StrictLoader(yaml.SafeLoader):
+    """SafeLoader que recusa chave duplicada. O PyYAML, por padrão,
+    aceita e fica com a última — o js-yaml do build do site rejeita, e
+    uma chave repetida (ex: dois `hints:` no mesmo passo) passaria aqui
+    e quebraria o deploy."""
+
+
+def _no_duplicates(loader, node, deep=False):
+    seen = set()
+    for key_node, _ in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        if key in seen:
+            raise yaml.constructor.ConstructorError(
+                None, None, f"chave duplicada: {key!r}", key_node.start_mark)
+        seen.add(key)
+    return loader.construct_mapping(node, deep)
+
+
+_StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _no_duplicates)
+
+
 @dataclass
 class LabResult:
     dir_name: str
@@ -56,7 +77,7 @@ def iter_lab_results():
             continue
 
         try:
-            data = yaml.safe_load(lab_file.read_text(encoding="utf-8"))
+            data = yaml.load(lab_file.read_text(encoding="utf-8"), Loader=_StrictLoader)
         except yaml.YAMLError as e:
             yield LabResult(dir_name=lab_dir.name, yaml_error=str(e))
             continue
