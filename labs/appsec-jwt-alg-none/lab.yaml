@@ -2,12 +2,26 @@ id: appsec-jwt-alg-none
 title: "JWT Inseguro — Forjando Token com alg=none"
 category: appsec
 difficulty: intermediate
-duration: 40m
+duration: 45m
 publicado: false
 description: >
-  Uma API aceita JWT sem validar explicitamente o algoritmo de
-  assinatura. Explore o ataque clássico alg=none (forjar um token sem
-  assinatura válida) e corrija fixando o algoritmo esperado.
+  A API confia no cabeçalho do token para decidir como verificá-lo. Você
+  entende a estrutura do JWT, confirma no ambiente de testes o que o
+  algoritmo alg=none permite e corrige fixando o algoritmo esperado, sem
+  derrubar quem usa tokens legítimos.
+story: |
+  A Codisec Cloud protege o painel administrativo com um token (JWT). Numa
+  revisão interna, uma pessoa do time de infraestrutura notou que a
+  biblioteca de tokens da API parecia aceitar o algoritmo que o próprio
+  token pedisse, e perguntou se isso era um problema.
+
+  A líder de engenharia pediu que você verificasse no ambiente de testes:
+  primeiro, como o token é feito; depois, se o painel pode ser acessado por
+  quem não deveria; e, se puder, a correção.
+
+  Neste lab você é a usuária comum `alice`. O painel de administração deve
+  responder 403 para ela. Aqui, o "servidor" é o próprio container do lab:
+  nada do que você fizer sai dele.
 image: ghcr.io/codisec-io/lab-jwt-alg-none:latest
 tags: [jwt, authentication, broken-auth, api]
 maintainers:
@@ -17,20 +31,57 @@ exposed_ports: [5000]
 tasks:
   - id: recon
     title: "1. Obtenha um token legítimo e decodifique"
+    objective: |
+      Obter o token que a API entrega a uma usuária comum, guardá-lo,
+      entender o que há dentro dele e confirmar que a API o aceita como
+      usuária comum — mas não como administradora.
     theory: |
-      JSON Web Tokens têm 3 partes (header.payload.assinatura). O header
-      declara o algoritmo usado pra assinar (ex: HS256). Se o servidor
-      confiar cegamente no algoritmo que VEM DENTRO do token em vez de
-      exigir um algoritmo fixo, um atacante pode trocar o header pra
-      "alg: none" e remover a assinatura — e alguns servidores aceitam.
+      Um JWT (JSON Web Token) tem três partes separadas por pontos:
+      cabeçalho, corpo e assinatura. O cabeçalho diz qual algoritmo foi
+      usado para assinar (por exemplo, HS256); o corpo diz quem é o usuário
+      e qual o seu papel. As duas primeiras partes são só texto codificado
+      (base64url), não são secretas: quem garante que ninguém alterou o
+      conteúdo é a assinatura.
+
+      Por isso o servidor tem de verificá-la, e verificá-la sempre do mesmo
+      jeito. Se ele confiar no algoritmo que VEM DENTRO do token, quem monta
+      o token escolhe como ele será verificado.
     steps:
-      - "Rode: `curl -s -X POST http://localhost:5000/login -d 'user=alice' | tee /app/token.txt`"
-      - "Decodifique o payload (parte do meio) com: `echo <parte2> | base64 -d`"
-      - "Observe o campo `role: user` no payload."
+      - >-
+        Onde: no terminal do lab (aberto por `codisec lab start
+        appsec-jwt-alg-none`), como root, em qualquer pasta. A API roda neste
+        container, na porta 5000.
+      - >-
+        Faça login como `alice`: um `curl -s -X POST` para
+        `http://localhost:5000/login` com os dados `-d 'user=alice'`. A API
+        devolve o token. Guarde-o sem perdê-lo da tela, terminando o comando
+        com `| tee /app/token.txt`.
+      - >-
+        Leia o corpo do token, que é a parte do meio (entre os dois pontos):
+        `cut -d. -f2 /app/token.txt` extrai essa parte e `base64 -d` a
+        decodifica. Se o `base64` reclamar de preenchimento (padding), o
+        texto decodificado normalmente já saiu na tela; se não saiu, acrescente
+        `=` no fim da parte antes de decodificar. Que campos aparecem? Qual é
+        o papel (`role`) de alice?
+      - >-
+        Confirme o que a API diz sobre esse token: chame `/admin` enviando o
+        token no cabeçalho `Authorization: Bearer <token>`. O resultado
+        esperado é 403 (a API sabe quem é alice, mas ela não tem permissão).
+        Use `curl -s -o /dev/null -w '%{http_code}\n'` para ver só o código.
     hints:
-    - 'Um JWT tem três partes separadas por ponto: header, payload e assinatura, cada uma em base64url. O login da API devolve um token para o usuário informado.'
-    - Faça um POST em `/login` com `-d 'user=alice'` e guarde o token com `tee` em /app/token.txt. Para ler o payload, pegue a parte do meio (`cut -d. -f2`) e decodifique com `base64 -d`.
-    - '`curl -s -X POST http://localhost:5000/login -d ''user=alice'' | tee /app/token.txt` e depois `cut -d. -f2 /app/token.txt | base64 -d` (se reclamar de padding, acrescente `==` no fim).'
+      - >-
+        Um JWT tem três partes separadas por ponto: header, payload e
+        assinatura, cada uma em base64url. O login da API devolve um token
+        para o usuário informado.
+      - >-
+        Faça um POST em `/login` com `-d 'user=alice'` e guarde o token com
+        `tee` em /app/token.txt. Para ler o payload, pegue a parte do meio
+        (`cut -d. -f2`) e decodifique com `base64 -d`.
+      - >-
+        `curl -s -X POST http://localhost:5000/login -d 'user=alice' | tee /app/token.txt`
+        e depois `cut -d. -f2 /app/token.txt | base64 -d` (se reclamar de
+        padding, acrescente `==` no fim da parte do meio). Para conferir o
+        código do painel: `curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $(cat /app/token.txt)" http://localhost:5000/admin`
     validation:
       checks:
       - description: token salvo em /app/token.txt
@@ -45,18 +96,51 @@ tasks:
 
   - id: exploit
     title: "2. Forje um token com alg=none e role=admin"
+    objective: |
+      Verificar se, a partir do que você sabe sobre o token de alice, é
+      possível obter acesso de administrador sem ter nenhuma chave, e
+      guardar a resposta do painel como evidência.
     theory: |
-      Monte manualmente um novo token: header `{\"alg\":\"none\",\"typ\":\"JWT\"}`
-      codificado em base64url, um payload `{\"user\":\"alice\",\"role\":\"admin\"}`
-      também em base64url, unidos por ponto, com a assinatura vazia
-      (terminando em ponto, sem nada depois).
+      Existe um algoritmo de JWT chamado `none`, que significa "sem
+      assinatura". Um servidor que aceita o algoritmo informado dentro do
+      próprio token e aceita `none` deixa de verificar qualquer coisa: o
+      conteúdo do token passa a valer por si só, e quem monta o token pode
+      escrever que é administrador.
+
+      É uma falha clássica, descrita na documentação do OWASP sobre JWT. O
+      time de segurança deixou no lab um script que monta esse token de
+      teste, para você entender cada parte antes de usá-lo.
     steps:
-      - "Rode o script pronto do lab: `python3 /app/forge_token.py` (ele monta o token alg=none pra você e imprime)."
-      - "Use o token forjado e guarde a resposta: `curl -s http://localhost:5000/admin -H \"Authorization: Bearer $(python3 /app/forge_token.py)\" | tee /app/evidencias/admin.json`"
+      - >-
+        Onde: no terminal do lab, só contra a API deste lab (nunca use isto
+        contra um sistema que não seja este ambiente de testes).
+      - >-
+        Antes de usar o script, leia-o: `cat /app/forge_token.py`. Responda
+        para si: o que ele coloca no cabeçalho do token? O que muda no corpo
+        em relação ao token de alice? O que fica no lugar da assinatura?
+      - >-
+        Rode `python3 /app/forge_token.py` para ver o token que ele monta.
+        Compare a estrutura com a do token do passo 1 (três partes, a última
+        vazia).
+      - >-
+        Apresente esse token ao painel de administração, no cabeçalho
+        `Authorization: Bearer`, usando o resultado do script no lugar do
+        token (`$(python3 /app/forge_token.py)` insere a saída do script no
+        comando). Guarde a resposta com `| tee /app/evidencias/admin.json`.
+      - >-
+        Leia o que o painel devolveu: você precisou de alguma senha ou chave?
     hints:
-    - O header do token diz qual algoritmo foi usado para assinar. O que acontece se o servidor confiar nesse campo e ele disser que NÃO há assinatura?
-    - 'O script /app/forge_token.py monta um token com `alg: none` e `role: admin`. Leia o script para entender as três partes e use o token no header `Authorization: Bearer ...` do endpoint /admin, guardando a resposta em /app/evidencias/admin.json.'
-    - '`curl -s http://localhost:5000/admin -H "Authorization: Bearer $(python3 /app/forge_token.py)" | tee /app/evidencias/admin.json`'
+      - >-
+        O header do token diz qual algoritmo foi usado para assinar. O que
+        acontece se o servidor confiar nesse campo e ele disser que NÃO há
+        assinatura?
+      - >-
+        O script /app/forge_token.py monta um token com `alg: none` e
+        `role: admin`. Leia o script para entender as três partes e use o
+        token no header `Authorization: Bearer ...` do endpoint /admin,
+        guardando a resposta em /app/evidencias/admin.json.
+      - >-
+        `curl -s http://localhost:5000/admin -H "Authorization: Bearer $(python3 /app/forge_token.py)" | tee /app/evidencias/admin.json`
     validation:
       checks:
       - description: evidência /app/evidencias/admin.json salva
@@ -70,20 +154,59 @@ tasks:
 
   - id: fix
     title: "3. Corrija fixando o algoritmo esperado"
+    objective: |
+      O servidor deve rejeitar o token sem assinatura (401) e continuar
+      aceitando o token legítimo de alice (que segue tendo acesso negado,
+      403, ao painel, porque ela é usuária comum). O serviço precisa
+      continuar de pé depois da mudança.
     theory: |
-      A correção é nunca confiar no campo "alg" do token recebido —
-      sempre especificar explicitamente qual algoritmo o servidor aceita
-      na hora de verificar (ex: `jwt.decode(token, key, algorithms=["HS256"])`
-      na biblioteca PyJWT), rejeitando qualquer outro, incluindo "none".
+      A correção é o servidor decidir quais algoritmos aceita, em vez de
+      aceitar o que o token pedir. Ao verificar o token, passe uma lista
+      explícita de algoritmos permitidos e exija a assinatura; `none` nunca
+      deve estar nessa lista.
+
+      401 significa "não consegui identificar quem você é"; 403 significa
+      "sei quem você é, mas você não pode". A correção correta muda um sem
+      quebrar o outro.
     steps:
-      - "Edite `/app/app.py` com `nano /app/app.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
-      - "Localize a chamada `jwt.decode(...)` e adicione o parâmetro `algorithms=[\"HS256\"]` explicitamente."
-      - "Reinicie com `supervisorctl restart flaskapp`."
+      - >-
+        Onde: no terminal do lab, como root. O código está em `/app/app.py`;
+        abra com `nano /app/app.py` (salve com Ctrl+O e Enter, saia com
+        Ctrl+X).
+      - >-
+        Encontre a chamada que verifica o token na rota `/admin` e veja
+        quais parâmetros ela recebe. A biblioteca do lab segue a API do
+        PyJWT, que permite informar quais algoritmos são aceitos.
+      - >-
+        O serviço só lê o código novo depois de reiniciado:
+        `supervisorctl restart flaskapp` (leva alguns segundos).
+      - >-
+        Se o serviço não subir, não adivinhe: `supervisorctl status` mostra
+        o estado do `flaskapp`, e o programa escreve a saída em algum lugar —
+        descubra onde lendo a configuração dele, no diretório do supervisor
+        em `/etc`.
+      - >-
+        Confira os dois lados com `curl -i` (mostra o código de resposta): o
+        token forjado do passo 2 deve falhar com 401, e um token novo de
+        login de alice deve continuar sendo reconhecido (403 em `/admin`).
     break_again_command: "cp /app/app.py.vulnerable /app/app.py && supervisorctl restart flaskapp"
     hints:
-    - 'Quem verifica um token deve decidir qual algoritmo aceita — nunca deixar o próprio token decidir. Depois de editar, reinicie o serviço. Se o serviço não subir depois de reiniciar, não adivinhe: todo programa gerenciado pelo supervisor escreve a saída em algum lugar. Descubra onde lendo a configuração dele (`supervisorctl status` mostra o estado; os arquivos de configuração ficam no diretório do supervisor em /etc).'
-    - 'Em /app/app.py, procure a chamada que decodifica o token na rota /admin. A biblioteca do lab segue a API do PyJWT: `decode` aceita a lista de algoritmos permitidos.'
-    - Passe `algorithms=["HS256"]` na chamada `jwt.decode(...)`, salve e reinicie. O token forjado deve receber 401; um token de login normal continua recebendo 403 em /admin.
+      - >-
+        Quem verifica um token deve decidir qual algoritmo aceita — nunca
+        deixar o próprio token decidir. Depois de editar, reinicie o serviço.
+        Se o serviço não subir depois de reiniciar, não adivinhe: todo
+        programa gerenciado pelo supervisor escreve a saída em algum lugar.
+        Descubra onde lendo a configuração dele (`supervisorctl status`
+        mostra o estado; os arquivos de configuração ficam no diretório do
+        supervisor em /etc).
+      - >-
+        Em /app/app.py, procure a chamada que decodifica o token na rota
+        /admin. A biblioteca do lab segue a API do PyJWT: `decode` aceita a
+        lista de algoritmos permitidos.
+      - >-
+        Passe `algorithms=["HS256"]` na chamada `jwt.decode(...)`, salve e
+        reinicie. O token forjado deve receber 401; um token de login normal
+        continua recebendo 403 em /admin.
     validation:
       checks:
       - description: serviço flaskapp rodando no supervisor
@@ -98,7 +221,7 @@ tasks:
         expected_output: '403'
         missing: tokens legítimos (HS256) deixaram de ser aceitos — a correção não pode quebrar o login.
       success_message: Corrigido! O servidor agora rejeita o token forjado com 401 Unauthorized.
-      error_message: A correção ainda não está completa. Revise a verificação do token e reinicie o serviço.
+      error_message: A correção ainda não está completa. Se você rejeitou todos os tokens, lembre que o de login normal precisa continuar válido; revise a verificação e reinicie o serviço.
 
 recovery:
   reset_command: "cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp && rm -f /app/token.txt && rm -rf /app/evidencias && mkdir -p /app/evidencias"
