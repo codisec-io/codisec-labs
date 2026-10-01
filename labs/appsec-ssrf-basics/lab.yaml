@@ -2,13 +2,28 @@ id: appsec-ssrf-basics
 title: "SSRF — Server-Side Request Forgery em Serviço de Preview de URL"
 category: appsec
 difficulty: intermediate
-duration: 40m
+duration: 45m
 publicado: false
 description: >
   Um endpoint que "gera preview de links" faz uma requisição HTTP no
-  servidor para a URL que o usuário informa. Explore como isso permite
-  acessar metadados de nuvem e serviços internos, depois corrija com
-  uma allowlist.
+  servidor para a URL que o usuário informa. Você investiga como isso
+  permite alcançar serviços internos e metadados de nuvem, confirma no
+  ambiente de testes e corrige com uma allowlist.
+story: |
+  A Codisec Cloud tem um recurso de "prévia de link": a pessoa cola o
+  endereço de uma página, o servidor busca essa página e mostra o título.
+  A equipe de infraestrutura lembrou de um detalhe: o servidor da aplicação
+  enxerga serviços internos que a internet não enxerga, entre eles um
+  serviço de metadados que entrega credenciais (o mesmo padrão das nuvens
+  públicas).
+
+  A líder de engenharia pediu que você verificasse, no ambiente de testes,
+  se a prévia de link pode ser usada para chegar a esse serviço interno e,
+  se puder, que corrigisse sem quebrar a prévia dos sites legítimos.
+
+  Aqui, o "servidor" é o próprio container do lab: nada do que você fizer
+  sai dele. O passo 1 precisa de internet, porque o servidor do lab busca
+  uma página pública de verdade.
 image: ghcr.io/codisec-io/lab-ssrf-preview:latest
 required_capabilities: ["NET_ADMIN"]
 tags: [ssrf, owasp-top10, cloud-metadata, network-security]
@@ -19,17 +34,45 @@ exposed_ports: [5000, 8080]
 tasks:
   - id: recon
     title: "1. Entenda o endpoint vulnerável"
+    objective: |
+      Guardar a resposta da prévia para um site público legítimo, como ponto
+      de comparação, e entender quem faz o pedido de rede.
     theory: |
-      POST /preview recebe {"url": "..."} e o servidor faz um GET nessa URL
-      para extrair o <title> da página, devolvendo pro usuário. O problema:
-      não há validação de que a URL aponta pra um destino externo legítimo.
+      `POST /preview` recebe um JSON com uma URL, e o SERVIDOR faz um GET
+      nessa URL para extrair o título da página e devolvê-lo. Isso é útil,
+      mas significa que o pedido de rede sai de dentro da rede do servidor,
+      e não do computador de quem usa o recurso.
+
+      A rede interna costuma confiar em pedidos que vêm de dentro. Antes de
+      testar qualquer outra coisa, observe o uso legítimo.
     steps:
-      - "Rode: `curl -X POST http://localhost:5000/preview -H 'Content-Type: application/json' -d '{\"url\":\"http://example.com\"}' | tee /app/evidencias/recon.json` — o `tee` mostra a resposta na tela e guarda uma cópia em `/app/evidencias/`, que é o que o validador confere."
-      - "Veja que o serviço retorna o título da página normalmente."
+      - >-
+        Onde: no terminal do lab (aberto por `codisec lab start
+        appsec-ssrf-basics`), como root, em qualquer pasta. A aplicação roda
+        neste container, na porta 5000. Este passo precisa de internet.
+      - >-
+        Monte o pedido com `curl`: método POST (`-X POST`), cabeçalho
+        `Content-Type: application/json` (`-H`), o corpo com a URL de um site
+        público, no formato `{"url":"http://example.com"}` (`-d`), e o
+        endereço `http://localhost:5000/preview`. Use `-s` para esconder a
+        barra de progresso.
+      - >-
+        Guarde a resposta sem perdê-la da tela: termine o comando com
+        `| tee /app/evidencias/recon.json`. O `tee` mostra a saída e salva
+        uma cópia — é ela que o validador confere.
+      - >-
+        Leia o JSON: o serviço devolve o título da página. Quem fez o pedido
+        a `example.com`, você ou o servidor do lab?
     hints:
-    - O endpoint de preview recebe uma URL e o SERVIDOR faz a requisição para ela. Comece usando-o do jeito legítimo, com um site público.
-    - 'Faça um POST JSON em `/preview` com `{"url": "http://example.com"}` (header `Content-Type: application/json`) e guarde a resposta com `tee` em /app/evidencias/recon.json.'
-    - '`curl -s -X POST http://localhost:5000/preview -H ''Content-Type: application/json'' -d ''{"url":"http://example.com"}'' | tee /app/evidencias/recon.json`'
+      - >-
+        O endpoint de preview recebe uma URL e o SERVIDOR faz a requisição
+        para ela. Comece usando-o do jeito legítimo, com um site público.
+      - >-
+        Faça um POST JSON em `/preview` com `{"url": "http://example.com"}`
+        (header `Content-Type: application/json`) e guarde a resposta com
+        `tee` em /app/evidencias/recon.json.
+      - >-
+        `curl -s -X POST http://localhost:5000/preview -H 'Content-Type: application/json' -d '{"url":"http://example.com"}' | tee /app/evidencias/recon.json`
     validation:
       checks:
       - description: evidência /app/evidencias/recon.json salva
@@ -43,19 +86,45 @@ tasks:
 
   - id: exploit
     title: "2. Explore o SSRF contra um serviço interno"
+    objective: |
+      Verificar se a prévia pode ser usada para consultar o serviço interno
+      de metadados do lab e guardar a resposta como evidência.
     theory: |
-      Este lab simula um serviço interno de metadados (imitando o padrão
-      de nuvens como AWS/GCP) rodando em http://169.254.169.254:8080/
-      dentro da mesma rede do container. Um servidor que aceita qualquer
-      URL do usuário pode ser usado como proxy pra alcançar esse serviço,
-      que normalmente não é acessível de fora.
+      SSRF (Server-Side Request Forgery) é quando quem usa o recurso faz o
+      servidor pedir um endereço de sua escolha. Como o pedido sai de dentro
+      da rede, ele alcança serviços que só aceitam conexões internas:
+      serviços de configuração, painéis e, em nuvens públicas, o endpoint de
+      metadados, que entrega credenciais da máquina.
+
+      Este lab simula esse serviço de metadados em
+      `http://169.254.169.254:8080/`, dentro da mesma rede do container.
+      Você só consulta o serviço interno do próprio ambiente de testes.
     steps:
-      - "Rode: `curl -X POST http://localhost:5000/preview -H 'Content-Type: application/json' -d '{\"url\":\"http://169.254.169.254:8080/latest/meta-data/iam-credentials\"}' | tee /app/evidencias/exploit.json`"
-      - "Observe que a resposta contém uma credencial simulada — algo que nunca deveria vazar para um usuário externo."
+      - >-
+        Onde: no terminal do lab, só contra este ambiente de testes (nunca
+        use isto contra um sistema que não seja este lab).
+      - >-
+        Repita o pedido do passo 1, mas, em vez de um site público, peça a
+        prévia de um endereço que só o próprio servidor enxerga: o serviço
+        de metadados do lab, em `169.254.169.254`, porta 8080. As credenciais
+        ficam sob `/latest/meta-data/`; a pista 2 diz o caminho exato.
+      - >-
+        Guarde a resposta em `/app/evidencias/exploit.json` com `| tee`, como
+        no passo 1.
+      - >-
+        Leia o resultado: que informação o serviço interno devolveu? Você
+        precisou de alguma senha para obtê-la?
     hints:
-    - Se o servidor busca QUALQUER URL, ele alcança endereços que só existem na rede dele — como o serviço de metadados de nuvem, em um IP link-local bem conhecido.
-    - Mande para o /preview uma URL do serviço de metadados deste lab (169.254.169.254, porta 8080) no caminho de credenciais do IAM, e guarde a resposta em /app/evidencias/exploit.json.
-    - '`curl -s -X POST http://localhost:5000/preview -H ''Content-Type: application/json'' -d ''{"url":"http://169.254.169.254:8080/latest/meta-data/iam-credentials"}'' | tee /app/evidencias/exploit.json`'
+      - >-
+        Se o servidor busca QUALQUER URL, ele alcança endereços que só
+        existem na rede dele — como o serviço de metadados de nuvem, em um IP
+        link-local bem conhecido.
+      - >-
+        Mande para o /preview uma URL do serviço de metadados deste lab
+        (169.254.169.254, porta 8080) no caminho de credenciais do IAM, e
+        guarde a resposta em /app/evidencias/exploit.json.
+      - >-
+        `curl -s -X POST http://localhost:5000/preview -H 'Content-Type: application/json' -d '{"url":"http://169.254.169.254:8080/latest/meta-data/iam-credentials"}' | tee /app/evidencias/exploit.json`
     validation:
       checks:
       - description: evidência /app/evidencias/exploit.json salva
@@ -69,21 +138,61 @@ tasks:
 
   - id: fix
     title: "3. Corrija com allowlist de domínios"
+    objective: |
+      A prévia deve ser negada (403) para o serviço interno, inclusive
+      quando o mesmo destino for escrito de outra forma, e continuar
+      funcionando (200) para um destino permitido. O serviço precisa
+      continuar de pé depois da mudança.
     theory: |
-      A defesa mais robusta contra SSRF é uma allowlist explícita de
-      hosts/domínios permitidos, aplicada ANTES de fazer a requisição —
-      nunca uma blocklist (fácil de contornar com redirects, DNS
-      rebinding, IPs alternativos como 0x7f000001, etc).
+      A defesa mais robusta contra SSRF é uma lista explícita de destinos
+      permitidos (allowlist), aplicada ANTES de fazer a requisição. Uma lista
+      de proibidos (blocklist) quase sempre deixa brechas: o mesmo destino
+      pode ser escrito de formas diferentes, e comparar texto não pega todas
+      — além de redirecionamentos e truques de DNS.
+
+      Quando você diz explicitamente quais destinos são aceitos e nega o
+      resto, tudo que você não previu fica bloqueado. A resposta para um
+      destino fora da lista é 403.
     steps:
-      - "Edite `/app/app.py` com `nano /app/app.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
-      - "Na função `preview()`, adicione uma checagem: `from urllib.parse import urlparse` e valide `urlparse(url).hostname in ALLOWED_HOSTS` antes de fazer a requisição."
-      - "Defina `ALLOWED_HOSTS = {\"example.com\", \"wikipedia.org\"}` no topo do arquivo."
-      - "Reinicie com `supervisorctl restart flaskapp`."
+      - >-
+        Onde: no terminal do lab, como root. O código está em `/app/app.py`;
+        abra com `nano /app/app.py` (salve com Ctrl+O e Enter, saia com
+        Ctrl+X).
+      - >-
+        Encontre a função `preview()` e veja o que decide hoje se um destino
+        é aceito. Pense: em vez de listar o que é proibido, como dizer o que
+        é permitido? O host de uma URL pode ser extraído com a biblioteca
+        `urllib.parse`.
+      - >-
+        O serviço só lê o código novo depois de reiniciado:
+        `supervisorctl restart flaskapp` (leva alguns segundos).
+      - >-
+        Se o serviço não subir, não adivinhe: `supervisorctl status` mostra
+        o estado do `flaskapp`, e o programa escreve a saída em algum lugar —
+        descubra onde lendo a configuração dele, no diretório do supervisor
+        em `/etc`.
+      - >-
+        Confira os dois lados repetindo os pedidos dos passos 1 e 2: o site
+        público permitido deve continuar respondendo (200) e o serviço
+        interno deve ser negado (403). Use `curl -i` para ver o código.
     break_again_command: "cp /app/app.py.vulnerable /app/app.py && supervisorctl restart flaskapp"
     hints:
-    - 'A defesa robusta é uma lista do que é PERMITIDO (allowlist), checada antes de fazer a requisição — bloquear o que é proibido sempre deixa brechas. Depois de editar, reinicie o serviço. Se o serviço não subir depois de reiniciar, não adivinhe: todo programa gerenciado pelo supervisor escreve a saída em algum lugar. Descubra onde lendo a configuração dele (`supervisorctl status` mostra o estado; os arquivos de configuração ficam no diretório do supervisor em /etc).'
-    - Em /app/app.py, na função `preview()`, extraia o host da URL com `urllib.parse.urlparse(url).hostname` e compare com um conjunto de hosts permitidos definido no topo do arquivo.
-    - 'Defina `ALLOWED_HOSTS = {"example.com", "wikipedia.org"}` e, antes do `requests.get`, faça `if urlparse(url).hostname not in ALLOWED_HOSTS: abort(403)`. Reinicie e repita o curl do passo 2: deve voltar 403.'
+      - >-
+        A defesa robusta é uma lista do que é PERMITIDO (allowlist), checada
+        antes de fazer a requisição — bloquear o que é proibido sempre deixa
+        brechas. Depois de editar, reinicie o serviço. Se o serviço não subir
+        depois de reiniciar, não adivinhe: todo programa gerenciado pelo
+        supervisor escreve a saída em algum lugar. Descubra onde lendo a
+        configuração dele (`supervisorctl status` mostra o estado; os
+        arquivos de configuração ficam no diretório do supervisor em /etc).
+      - >-
+        Em /app/app.py, na função `preview()`, extraia o host da URL com
+        `urllib.parse.urlparse(url).hostname` e compare com um conjunto de
+        hosts permitidos definido no topo do arquivo.
+      - >-
+        Defina `ALLOWED_HOSTS = {"example.com", "wikipedia.org"}` e, antes do
+        `requests.get`, faça `if urlparse(url).hostname not in ALLOWED_HOSTS:
+        abort(403)`. Reinicie e repita o curl do passo 2: deve voltar 403.
     validation:
       checks:
       - description: serviço flaskapp rodando no supervisor
@@ -102,7 +211,7 @@ tasks:
         expected_output: '200'
         missing: o preview de um destino legítimo deixou de funcionar — a correção não pode bloquear tudo.
       success_message: Corrigido! A allowlist bloqueou o acesso ao host de metadados.
-      error_message: A correção ainda não está completa. Revise a validação da URL e reinicie o serviço.
+      error_message: A correção ainda não está completa. Se você listou destinos proibidos, tente listar os permitidos; depois reinicie o serviço.
 
 recovery:
   reset_command: "cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp && rm -rf /app/evidencias && mkdir -p /app/evidencias"
