@@ -28,47 +28,83 @@ tasks:
       muito mais rápido que fazer push e esperar.
     steps:
       - "Vá para `cd /app/repo`"
-      - "Rode: `act -j test` — a primeira execução pode levar até 3 minutos (o act baixa a imagem do runner e o Python do workflow); as seguintes são mais rápidas."
+      - "Rode, guardando o log: `act -j test 2>&1 | tee /app/evidencias/act-falha.log` — a saída aparece ao vivo; a primeira execução pode levar até 3 minutos (o act baixa a imagem do runner e o Python do workflow)."
       - "Leia a saída: o job 'test' falha em algum ponto — identifique qual comando falhou."
     validation:
-      command: "cd /app/repo && act -j test 2>&1 | grep -qi 'failure'"
-      expected_exit_code: 0
-      success_message: "Confirmado — o job de teste está falhando, como esperado."
-      error_message: "Rode `act -j test` dentro de /app/repo."
+      checks:
+      - description: evidência /app/evidencias/act-falha.log salva
+        command: test -s /app/evidencias/act-falha.log
+        missing: o arquivo /app/evidencias/act-falha.log não existe ou está vazio — rode o pipeline guardando o log com `tee`.
+      - description: log mostra o job 'test' terminando em falha
+        command: grep -q "Job 'test' failed" /app/evidencias/act-falha.log
+        missing: o log salvo não mostra o job terminando com falha (ele terminou de rodar?).
+      - description: log mostra qual passo do job falhou
+        command: grep -q 'Failure - Main' /app/evidencias/act-falha.log
+        missing: o log salvo não mostra o passo que falhou.
+      success_message: Confirmado — o job de teste está falhando, e você tem o log da falha.
+      error_message: A evidência da execução com falha ainda não está como esperado.
 
   - id: diagnose
     title: "2. Diagnostique a causa raiz"
     theory: |
-      Workflows quebram por motivos comuns: versão errada de
-      dependência, variável de ambiente faltando, comando com path
-      errado. Ler o log linha a linha (não só o resumo final) é o que
-      resolve isso na prática.
+      O pipeline passava até a semana passada. Ninguém mexeu nos testes
+      — a única mudança foi a atualização da imagem/ambiente do job, que
+      agora sobe outra versão do Python. Desde então o job "test" quebra
+      antes de rodar um único teste. Workflows costumam quebrar assim:
+      versão de dependência incompatível com o novo ambiente, variável
+      de ambiente faltando, caminho errado. Ler o log linha a linha (não
+      só o resumo final) e confirmar as versões que o job realmente usa
+      é o que resolve na prática.
     steps:
-      - "Rode de novo com mais detalhe: `act -j test -v 2>&1 | tail -50`"
-      - "Neste lab, o problema é uma dependência no `requirements.txt` com versão incompatível com o código de teste."
+      - "Rode de novo com mais detalhe, vendo a saída ao vivo e guardando o log: `act -j test -v 2>&1 | tee /app/evidencias/act-verbose.log` (pode levar até 3 minutos)."
+      - "Quando terminar, leia o fim do log com calma: `tail -50 /app/evidencias/act-verbose.log`."
+      - "Repare em QUANDO o erro acontece: na coleta dos testes, antes de qualquer teste rodar. Erro nessa fase costuma ser ferramenta incompatível com o interpretador, não teste errado."
+      - "Confirme as versões que o job usa de verdade: edite o workflow com `nano /app/repo/.github/workflows/test.yml`, adicione dois passos temporários que rodem `python --version` e `pytest --version` — eles precisam ficar depois da instalação das dependências e antes do passo que roda os testes, senão o job falha antes de chegar neles, e rode `act -j test 2>&1 | tee /app/evidencias/act-versoes.log`."
+      - "Compare a versão do Python do job com a do pytest que o projeto instala. Procure nas notas de versão (changelog) do pytest a partir de qual versão aquele Python é suportado."
     validation:
-      command: "cd /app/repo && grep -q 'pytest==4' requirements.txt"
-      expected_exit_code: 0
-      success_message: "Causa raiz identificada: pytest está fixado numa versão antiga e incompatível."
-      error_message: "Verifique o conteúdo de /app/repo/requirements.txt."
+      checks:
+      - description: evidência /app/evidencias/act-verbose.log salva
+        command: test -s /app/evidencias/act-verbose.log
+        missing: o arquivo /app/evidencias/act-verbose.log não existe ou está vazio — rode o pipeline em modo detalhado (-v) guardando o log com `tee`.
+      - description: log detalhado (-v) do pipeline
+        command: grep -q 'level=debug\|\[DEBUG\]' /app/evidencias/act-verbose.log
+        missing: o log salvo não tem as linhas de depuração do modo -v.
+      - description: log detalhado chega até o erro do pytest na coleta
+        command: grep -q 'during collection' /app/evidencias/act-verbose.log
+        missing: o log salvo não chega até a execução do pytest.
+      - description: evidência /app/evidencias/act-versoes.log salva
+        command: test -s /app/evidencias/act-versoes.log
+        missing: o arquivo /app/evidencias/act-versoes.log não existe ou está vazio — rode o pipeline com os passos temporários de versão guardando o log com `tee`.
+      - description: log mostra a versão do Python usada pelo job
+        command: grep -qE 'Python 3\.[0-9]+' /app/evidencias/act-versoes.log
+        missing: o log de versões não mostra a saída de `python --version` dentro do job.
+      - description: log mostra a versão do pytest instalada no job
+        command: grep -q 'This is pytest version\|pytest [0-9]' /app/evidencias/act-versoes.log
+        missing: o log de versões não mostra a saída de `pytest --version` dentro do job.
+      success_message: Diagnóstico registrado — você tem o erro e as versões que o job usa de verdade.
+      error_message: A evidência do diagnóstico ainda não está como esperado.
 
   - id: fix
     title: "3. Corrija e confirme localmente antes de fazer push"
     theory: |
-      A correção: atualizar a versão fixada da dependência. O valor de
-      rodar isso local com `act` é confirmar a correção ANTES de gastar
-      um ciclo de CI da nuvem (e antes de travar o pipeline pros seus
-      colegas de time).
+      Com a causa identificada, a correção é no arquivo que define as
+      dependências do projeto — não nos testes nem no workflow. O valor
+      de rodar isso local com `act` é confirmar a correção ANTES de
+      gastar um ciclo de CI da nuvem (e antes de travar o pipeline pros
+      seus colegas de time).
     steps:
       - "Edite `/app/repo/requirements.txt` com `nano /app/repo/requirements.txt` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
-      - "Troque `pytest==4.6.0` por `pytest>=7.0`."
-      - "Rode `act -j test` de novo (pode levar até 3 minutos)."
+      - "Ajuste a dependência que você identificou para uma versão compatível com o Python do job."
+      - "Rode `act -j test 2>&1 | tee /app/evidencias/act-sucesso.log` de novo (pode levar até 3 minutos)."
+      - "Se adicionou passos temporários de depuração no workflow, pode removê-los."
     break_again_command: "cp /app/repo/requirements.txt.vulnerable /app/repo/requirements.txt"
     validation:
-      command: "cd /app/repo && act -j test 2>&1 | grep -qi 'success'"
-      expected_exit_code: 0
-      success_message: "Pipeline passando localmente! Agora sim vale a pena fazer o push."
-      error_message: "Ainda está falhando. Confira a versão do pytest em requirements.txt."
+      checks:
+      - description: 'pipeline passa: `act -j test` termina com sucesso (roda o pipeline de verdade — pode levar até 3 minutos)'
+        command: cd /app/repo && act -j test >/tmp/codisec-validate-act.log 2>&1
+        missing: o pipeline ainda falha. O log desta execução ficou em /tmp/codisec-validate-act.log.
+      success_message: Pipeline passando localmente! Agora sim vale a pena fazer o push.
+      error_message: O pipeline ainda não passa.
 
 recovery:
-  reset_command: "cp /app/repo/requirements.txt.original /app/repo/requirements.txt"
+  reset_command: "cp /app/repo/requirements.txt.original /app/repo/requirements.txt && rm -rf /app/evidencias && mkdir -p /app/evidencias"

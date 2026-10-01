@@ -41,6 +41,11 @@ set output-meta on
 set convert-meta off
 EOF
 
+# Passos de observação pedem para salvar a saída real do programa aqui
+# (ex: `curl ... | tee /app/evidencias/recon.json`); o validador confere
+# o conteúdo contra o sistema.
+mkdir -p /app/evidencias
+
 # Marca que este binário `codisec` está rodando dentro de um lab (ver
 # cli/internal/inlab).
 touch /usr/local/lib/codisec/dentro-do-lab

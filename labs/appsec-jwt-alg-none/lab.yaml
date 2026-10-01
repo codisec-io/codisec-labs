@@ -23,14 +23,20 @@ tasks:
       exigir um algoritmo fixo, um atacante pode trocar o header pra
       "alg: none" e remover a assinatura — e alguns servidores aceitam.
     steps:
-      - "Rode: `curl -s -X POST http://localhost:5000/login -d 'user=alice' | tee token.txt`"
+      - "Rode: `curl -s -X POST http://localhost:5000/login -d 'user=alice' | tee /app/token.txt`"
       - "Decodifique o payload (parte do meio) com: `echo <parte2> | base64 -d`"
       - "Observe o campo `role: user` no payload."
     validation:
-      command: "test -s token.txt && grep -q '\\.' token.txt"
-      expected_exit_code: 0
-      success_message: "Token obtido e salvo em token.txt."
-      error_message: "Rode o curl de login primeiro pra gerar o token.txt."
+      checks:
+      - description: token salvo em /app/token.txt
+        command: test -s /app/token.txt
+        missing: o arquivo /app/token.txt não existe ou está vazio — salve a resposta do login com `tee`.
+      - description: token aceito pela API como usuário comum (HTTP 403 em /admin, não 401)
+        command: 'curl -s -o /dev/null -w ''%{http_code}'' -H "Authorization: Bearer $(cat /app/token.txt)" http://localhost:5000/admin'
+        expected_output: '403'
+        missing: a API não reconhece o conteúdo de /app/token.txt como um token válido emitido por ela.
+      success_message: Token legítimo obtido e salvo em /app/token.txt.
+      error_message: O token ainda não está salvo como esperado.
 
   - id: exploit
     title: "2. Forje um token com alg=none e role=admin"
@@ -41,12 +47,17 @@ tasks:
       (terminando em ponto, sem nada depois).
     steps:
       - "Rode o script pronto do lab: `python3 /app/forge_token.py` (ele monta o token alg=none pra você e imprime)."
-      - "Use o token forjado: `curl -s http://localhost:5000/admin -H \"Authorization: Bearer $(python3 /app/forge_token.py)\"`"
+      - "Use o token forjado e guarde a resposta: `curl -s http://localhost:5000/admin -H \"Authorization: Bearer $(python3 /app/forge_token.py)\" | tee /app/evidencias/admin.json`"
     validation:
-      command: "curl -s http://localhost:5000/admin -H \"Authorization: Bearer $(python3 /app/forge_token.py)\" | grep -q 'painel-admin'"
-      expected_exit_code: 0
-      success_message: "Exploração confirmada! O servidor aceitou um token sem assinatura e te deu acesso de admin."
-      error_message: "Ainda não conseguiu acesso. Confira se o script forge_token.py rodou sem erro."
+      checks:
+      - description: evidência /app/evidencias/admin.json salva
+        command: test -s /app/evidencias/admin.json
+        missing: o arquivo /app/evidencias/admin.json não existe ou está vazio — salve a resposta do /admin com `tee`.
+      - description: evidência mostra acesso ao painel de admin
+        command: python3 -c 'import json; d=json.load(open("/app/evidencias/admin.json")); raise SystemExit(d.get("painel-admin") is not True)'
+        missing: a resposta salva não é a do painel de admin.
+      success_message: Exploração confirmada! O servidor aceitou um token sem assinatura e te deu acesso de admin.
+      error_message: A evidência da exploração ainda não está como esperado.
 
   - id: fix
     title: "3. Corrija fixando o algoritmo esperado"
@@ -61,10 +72,20 @@ tasks:
       - "Reinicie com `supervisorctl restart flaskapp`."
     break_again_command: "cp /app/app.py.vulnerable /app/app.py && supervisorctl restart flaskapp"
     validation:
-      command: "curl -s -o /dev/null -w '%{http_code}' http://localhost:5000/admin -H \"Authorization: Bearer $(python3 /app/forge_token.py)\""
-      expected_output_contains: "401"
-      success_message: "Corrigido! O servidor agora rejeita o token forjado com 401 Unauthorized."
-      error_message: "O servidor ainda aceita o token forjado. Confira se o parâmetro algorithms foi adicionado ao jwt.decode."
+      checks:
+      - description: serviço flaskapp rodando no supervisor
+        command: supervisorctl status flaskapp | grep -q RUNNING
+        missing: o flaskapp não está RUNNING. Veja `supervisorctl status` e o log de erro configurado para ele no supervisor.
+      - description: token forjado (alg=none) rejeitado com 401
+        command: 'curl -s -o /dev/null -w ''%{http_code}'' -H "Authorization: Bearer $(python3 /app/forge_token.py)" http://localhost:5000/admin'
+        expected_output: '401'
+        missing: o servidor ainda aceita o token sem assinatura.
+      - description: token legítimo continua aceito (usuário comum recebe 403, não 401)
+        command: 't=$(curl -s -X POST http://localhost:5000/login -d user=alice); curl -s -o /dev/null -w ''%{http_code}'' -H "Authorization: Bearer $t" http://localhost:5000/admin'
+        expected_output: '403'
+        missing: tokens legítimos (HS256) deixaram de ser aceitos — a correção não pode quebrar o login.
+      success_message: Corrigido! O servidor agora rejeita o token forjado com 401 Unauthorized.
+      error_message: A correção ainda não está completa. Revise a verificação do token e reinicie o serviço.
 
 recovery:
-  reset_command: "cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp"
+  reset_command: "cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp && rm -f /app/token.txt && rm -rf /app/evidencias && mkdir -p /app/evidencias"

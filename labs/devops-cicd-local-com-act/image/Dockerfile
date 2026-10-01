@@ -36,13 +36,17 @@ RUN cp /app/repo/requirements.txt /app/repo/requirements.txt.vulnerable \
     && cp /app/repo/requirements.txt /app/repo/requirements.txt.original
 
 # Inicializa um repositório git — act/actions/checkout esperam esse
-# contexto mesmo rodando localmente.
+# contexto mesmo rodando localmente. O remote "origin" é só um nome: o
+# act nunca faz fetch dele, mas sem ele loga "unable to get git repo
+# ... remote not found" no modo -v, o que confunde quem está
+# diagnosticando o pipeline.
 RUN cd /app/repo \
     && git init -q \
     && git config user.email "lab@codisec.com.br" \
     && git config user.name "Codisec Lab" \
     && git add . \
-    && git commit -q -m "commit inicial"
+    && git commit -q -m "commit inicial" \
+    && git remote add origin https://github.com/codisec-io/lab-act-exemplo.git
 
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh

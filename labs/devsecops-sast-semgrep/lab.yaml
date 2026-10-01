@@ -25,13 +25,18 @@ tasks:
       de ler e customizar.
     steps:
       - "Vá para `cd /app/repo`"
-      - "Rode: `semgrep --config=auto .` — pode levar até 30 segundos, porque o semgrep baixa as regras pela internet a cada execução."
+      - "Rode, guardando o relatório: `semgrep --config=auto . | tee /app/evidencias/semgrep.txt` — pode levar até 30 segundos, porque o semgrep baixa as regras pela internet a cada execução."
       - "Leia a saída: ela mostra arquivo, linha e uma explicação de cada achado."
     validation:
-      command: "cd /app/repo && semgrep --config=auto . 2>&1 | grep -qi 'sql'"
-      expected_exit_code: 0
-      success_message: "Scan rodou e encontrou o achado de SQL Injection."
-      error_message: "Confira se está na pasta /app/repo antes de rodar o semgrep."
+      checks:
+      - description: evidência /app/evidencias/semgrep.txt salva
+        command: test -s /app/evidencias/semgrep.txt
+        missing: o arquivo /app/evidencias/semgrep.txt não existe ou está vazio — salve a saída do semgrep com `tee`.
+      - description: relatório do semgrep com achados nos dois arquivos
+        command: grep -q 'db.py' /app/evidencias/semgrep.txt && grep -q 'calc.py' /app/evidencias/semgrep.txt
+        missing: o relatório salvo não mostra achados em db.py e calc.py (rodou em /app/repo, com internet?).
+      success_message: Scan rodou e encontrou os achados de SQL Injection e eval().
+      error_message: A evidência do scan ainda não está como esperado.
 
   - id: fix-sqli
     title: "2. Corrija o SQL Injection"
@@ -45,10 +50,19 @@ tasks:
       - "Troque `cursor.execute(f\"SELECT * FROM users WHERE name = '{name}'\")` por `cursor.execute(\"SELECT * FROM users WHERE name = ?\", (name,))`."
       - "Rode `semgrep --config=auto .` de novo e confirme que o achado de SQL sumiu."
     validation:
-      command: "cd /app/repo && semgrep --config=auto . 2>&1 | grep -ci 'sql'"
-      expected_output_contains: "0"
-      success_message: "SQL Injection corrigido — a query agora é parametrizada."
-      error_message: "O semgrep ainda aponta o problema. Confira se a query usa parâmetro (?) em vez de f-string."
+      checks:
+      - description: db.py continua funcionando (busca por 'alice' acha 1 usuário)
+        command: cd /app/repo && python3 -c 'from db import find_user_by_name as f; raise SystemExit(len(f("alice")) != 1)'
+        missing: a função find_user_by_name quebrou ou não acha mais o usuário — a correção não pode quebrar o uso legítimo.
+      - description: injeção de SQL não funciona mais (' OR '1'='1 não devolve usuários)
+        command: cd /app/repo && python3 -c 'from db import find_user_by_name as f; raise SystemExit(len(f("x'\'' OR '\''1'\''='\''1")) != 0)'
+        missing: um nome malicioso ainda muda a lógica da query.
+      - description: semgrep sem achados de SQL
+        command: cd /app/repo && semgrep --config=auto --json --quiet . 2>/dev/null | python3 -c 'import json,sys; r=json.load(sys.stdin)["results"]; print(sum(1 for x in r if "sql" in x["check_id"].lower()))'
+        expected_output: '0'
+        missing: o semgrep ainda aponta um achado de SQL.
+      success_message: SQL Injection corrigido — a query agora é parametrizada.
+      error_message: A correção do SQL Injection ainda não está completa.
 
   - id: fix-eval
     title: "3. Corrija o uso perigoso de eval()"
@@ -62,10 +76,19 @@ tasks:
       - "Troque `resultado = eval(expressao)` por uma solução segura: `import ast; resultado = ast.literal_eval(expressao)` (só avalia literais, não código arbitrário) — ou, se for aritmética, use uma biblioteca de parsing de expressão matemática."
       - "Rode `semgrep --config=auto .` novamente."
     validation:
-      command: "cd /app/repo && semgrep --config=auto . 2>&1 | grep -ci 'eval'"
-      expected_output_contains: "0"
-      success_message: "Uso perigoso de eval() corrigido."
-      error_message: "Ainda há um achado sobre eval(). Confira se trocou por ast.literal_eval ou similar."
+      checks:
+      - description: código arbitrário não é mais executado por calcular()
+        command: "cd /app/repo && rm -f /tmp/codisec-pwned && python3 -c 'from calc import calcular\ntry:\n    calcular(\"__import__(\\\"os\\\").system(\\\"touch /tmp/codisec-pwned\\\")\")\nexcept Exception:\n    pass' ; test ! -e /tmp/codisec-pwned"
+        missing: calcular() ainda executa código Python vindo da string.
+      - description: calcular() continua avaliando literais ("42" → 42)
+        command: cd /app/repo && python3 -c 'from calc import calcular; raise SystemExit(calcular("42") != 42)'
+        missing: calcular() quebrou para entradas simples.
+      - description: semgrep sem achados de eval
+        command: cd /app/repo && semgrep --config=auto --json --quiet . 2>/dev/null | python3 -c 'import json,sys; r=json.load(sys.stdin)["results"]; print(sum(1 for x in r if "eval" in x["check_id"].lower()))'
+        expected_output: '0'
+        missing: o semgrep ainda aponta o uso de eval().
+      success_message: Uso perigoso de eval() corrigido.
+      error_message: A correção do eval() ainda não está completa.
 
 recovery:
-  reset_command: "cp -r /app/repo.original/* /app/repo/"
+  reset_command: "rm -rf /app/repo && cp -r /app/repo.original /app/repo && rm -rf /app/evidencias && mkdir -p /app/evidencias"

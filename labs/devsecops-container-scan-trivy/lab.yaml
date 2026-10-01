@@ -28,13 +28,21 @@ tasks:
       alvo é tudo que veio de fora — a imagem base e as dependências do
       sistema.
     steps:
-      - "Rode: `trivy image app-vulneravel:old --severity HIGH,CRITICAL` — a primeira execução pode levar até 1 minuto, porque o trivy baixa o banco de CVEs (precisa de internet)."
+      - "Rode, guardando o relatório: `trivy image app-vulneravel:old --severity HIGH,CRITICAL | tee /app/evidencias/scan.txt` — a primeira execução pode levar até 1 minuto, porque o trivy baixa o banco de CVEs (precisa de internet)."
       - "Leia a saída: cada linha mostra o pacote, a versão instalada, a versão corrigida e o ID da CVE."
     validation:
-      command: "trivy image app-vulneravel:old --severity HIGH,CRITICAL 2>&1 | grep -qi CVE"
-      expected_exit_code: 0
-      success_message: "Scan rodou e encontrou CVEs de severidade alta/crítica na imagem."
-      error_message: "Confira se a imagem app-vulneravel:old já foi carregada (pode levar alguns segundos na primeira vez)."
+      checks:
+      - description: evidência /app/evidencias/scan.txt salva
+        command: test -s /app/evidencias/scan.txt
+        missing: o arquivo /app/evidencias/scan.txt não existe ou está vazio — salve a saída do scan com `tee`.
+      - description: relatório é do trivy sobre a imagem app-vulneravel:old
+        command: grep -q 'app-vulneravel:old' /app/evidencias/scan.txt && grep -q 'Total:' /app/evidencias/scan.txt
+        missing: o arquivo salvo não é a tabela de resultados do trivy para app-vulneravel:old.
+      - description: relatório lista CVEs
+        command: grep -q 'CVE-' /app/evidencias/scan.txt
+        missing: o relatório salvo não lista nenhuma CVE (o filtro de severidade está como o passo pede?).
+      success_message: Scan rodou e encontrou CVEs de severidade alta/crítica na imagem.
+      error_message: A evidência do scan ainda não está como esperado.
 
   - id: count
     title: "2. Quantifique os achados críticos"
@@ -43,13 +51,21 @@ tasks:
       ajuda a priorizar e a comparar o "antes e depois" depois da
       correção.
     steps:
-      - "Rode: `trivy image app-vulneravel:old --severity CRITICAL --format json | grep -c VulnerabilityID`"
-      - "Anote esse número — vamos comparar depois da correção."
+      - "Gere o relatório em JSON: `trivy image app-vulneravel:old --severity CRITICAL --format json --output /app/evidencias/critical-old.json`"
+      - "Conte os achados críticos: `grep -c VulnerabilityID /app/evidencias/critical-old.json` — anote esse número para comparar depois da correção."
     validation:
-      command: "trivy image app-vulneravel:old --severity CRITICAL --format json | grep -c VulnerabilityID"
-      expected_exit_code: 0
-      success_message: "Contagem feita. Guarde esse número pra comparar no próximo passo."
-      error_message: "Rode o comando trivy com --format json como no passo anterior."
+      checks:
+      - description: evidência /app/evidencias/critical-old.json salva
+        command: test -s /app/evidencias/critical-old.json
+        missing: o arquivo /app/evidencias/critical-old.json não existe ou está vazio — gere o relatório JSON com --output.
+      - description: relatório JSON do trivy para app-vulneravel:old
+        command: 'grep -q ''"ArtifactName": "app-vulneravel:old"'' /app/evidencias/critical-old.json'
+        missing: o arquivo não é um relatório JSON do trivy para app-vulneravel:old.
+      - description: relatório contém só achados CRITICAL, e pelo menos um
+        command: 'grep -q ''"Severity": "CRITICAL"'' /app/evidencias/critical-old.json && ! grep -q ''"Severity": "\(HIGH\|MEDIUM\|LOW\|UNKNOWN\)"'' /app/evidencias/critical-old.json'
+        missing: o relatório não está filtrado só por severidade CRITICAL.
+      success_message: Contagem feita. Guarde esse número pra comparar no próximo passo.
+      error_message: A evidência da contagem ainda não está como esperado.
 
   - id: fix
     title: "3. Corrija atualizando a imagem base"
@@ -72,10 +88,20 @@ tasks:
       - "Reconstrua: `docker build -t app-vulneravel:new /app`"
       - "Rode o scan na nova imagem: `trivy image app-vulneravel:new --severity CRITICAL --format json | grep -c VulnerabilityID`"
     validation:
-      command: "trivy image app-vulneravel:new --severity CRITICAL --format json 2>/dev/null | grep -c CVE-2019-12900"
-      expected_output_contains: "0"
-      success_message: "A CVE-2019-12900 (bzip2, conhecida na base antiga) não aparece mais na imagem atualizada."
-      error_message: "A CVE-2019-12900 ainda aparece. Confira se o Dockerfile foi editado e a imagem reconstruída com a tag :new."
+      checks:
+      - description: imagem app-vulneravel:new existe
+        command: docker image inspect app-vulneravel:new >/dev/null 2>&1
+        missing: a imagem com a tag :new ainda não foi construída.
+      - description: a base da nova imagem é uma versão mantida (não EOL)
+        command: 'docker image inspect app-vulneravel:new >/dev/null 2>&1 && trivy image -q app-vulneravel:new --format json | grep -c ''"EOSL": true'''
+        expected_output: '0'
+        missing: o trivy ainda identifica o sistema da imagem :new como fora de suporte (end of life).
+      - description: CVE-2019-12900 (bzip2, da base antiga) não aparece mais
+        command: docker image inspect app-vulneravel:new >/dev/null 2>&1 && trivy image -q app-vulneravel:new --severity CRITICAL --format json | grep -c CVE-2019-12900
+        expected_output: '0'
+        missing: a CVE-2019-12900 ainda aparece na imagem :new.
+      success_message: A imagem nova usa uma base mantida e a CVE-2019-12900 (bzip2) não aparece mais.
+      error_message: A imagem atualizada ainda não está como esperado. Confira o Dockerfile e reconstrua com a tag :new.
 
 recovery:
-  reset_command: "cp /app/Dockerfile.original /app/Dockerfile"
+  reset_command: "cp /app/Dockerfile.original /app/Dockerfile && (docker rmi -f app-vulneravel:new >/dev/null 2>&1; true) && rm -rf /app/evidencias && mkdir -p /app/evidencias"

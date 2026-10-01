@@ -22,13 +22,18 @@ tasks:
       ou script dentro dele é interpretado pelo navegador de quem abrir
       esse link — não pelo servidor.
     steps:
-      - "Rode: `curl 'http://localhost:5000/search?q=teste'`"
+      - "Rode: `curl -s 'http://localhost:5000/search?q=teste' | tee /app/evidencias/recon.html` — o `tee` mostra a resposta na tela e guarda uma cópia em `/app/evidencias/`, que é o que o validador confere."
       - "Observe que o valor 'teste' aparece dentro do HTML retornado, sem nenhum tratamento."
     validation:
-      command: "curl -s 'http://localhost:5000/search?q=teste' | grep -q teste"
-      expected_exit_code: 0
-      success_message: "Confirmado — o termo é refletido sem tratamento no HTML."
-      error_message: "Confira se o serviço já terminou de subir (~10s) e tente de novo."
+      checks:
+      - description: evidência /app/evidencias/recon.html salva
+        command: test -s /app/evidencias/recon.html
+        missing: o arquivo /app/evidencias/recon.html não existe ou está vazio — salve a página de resultados com `tee`.
+      - description: evidência é a página de busca devolvida pelo servidor
+        command: grep -q 'Resultados para:' /app/evidencias/recon.html
+        missing: o arquivo não contém a página de resultados da busca.
+      success_message: Confirmado — o termo é refletido no HTML.
+      error_message: A evidência do reconhecimento ainda não está como esperado.
 
   - id: exploit
     title: "2. Explore o XSS"
@@ -38,13 +43,18 @@ tasks:
       executa. Na vida real, um atacante manda esse link pra vítima
       (phishing) e o script roda no contexto da sessão dela.
     steps:
-      - "Rode: `curl -s 'http://localhost:5000/search?q=<script>alert(1)</script>'`"
+      - "Rode: `curl -s 'http://localhost:5000/search?q=<script>alert(1)</script>' | tee /app/evidencias/exploit.html`"
       - "Confirme que a tag <script> aparece intacta na resposta, sem ser escapada para &lt;script&gt;."
     validation:
-      command: "curl -s 'http://localhost:5000/search?q=%3Cscript%3Ealert(1)%3C/script%3E' | grep -q '<script>alert(1)</script>'"
-      expected_exit_code: 0
-      success_message: "XSS confirmado! A tag script foi refletida sem escaping — em um navegador de verdade, isso executaria."
-      error_message: "Ainda não encontrou a tag intacta. Confira a URL codificada usada acima."
+      checks:
+      - description: evidência /app/evidencias/exploit.html salva
+        command: test -s /app/evidencias/exploit.html
+        missing: o arquivo /app/evidencias/exploit.html não existe ou está vazio — salve a resposta com `tee`.
+      - description: tag <script> refletida intacta na página
+        command: 'grep -q ''Resultados para: <script>'' /app/evidencias/exploit.html'
+        missing: a página salva não mostra uma tag <script> intacta dentro do resultado da busca.
+      success_message: XSS confirmado! A tag script foi refletida sem escaping — em um navegador de verdade, isso executaria.
+      error_message: A evidência da exploração ainda não está como esperado.
 
   - id: fix
     title: "3. Corrija com escaping de saída"
@@ -60,10 +70,22 @@ tasks:
       - "Reinicie com `supervisorctl restart flaskapp`."
     break_again_command: "cp /app/app.py.vulnerable /app/app.py && supervisorctl restart flaskapp"
     validation:
-      command: "curl -s 'http://localhost:5000/search?q=%3Cscript%3Ealert(1)%3C/script%3E' | grep -q '&lt;script&gt;'"
-      expected_exit_code: 0
-      success_message: "Corrigido! A tag agora aparece escapada (&lt;script&gt;) em vez de ser interpretada."
-      error_message: "A tag ainda está sendo refletida sem escaping. Confira se trocou pra render_template_string com {{ q }} ou aplicou escape()."
+      checks:
+      - description: serviço flaskapp rodando no supervisor
+        command: supervisorctl status flaskapp | grep -q RUNNING
+        missing: o flaskapp não está RUNNING. Veja `supervisorctl status` e o log de erro configurado para ele no supervisor.
+      - description: busca comum continua funcionando
+        command: 'curl -s ''http://localhost:5000/search?q=teste'' | grep -q ''Resultados para: teste'''
+        missing: a busca deixou de mostrar o termo pesquisado — a correção não pode quebrar o uso legítimo.
+      - description: payload <script> devolvido escapado (&lt;script&gt;)
+        command: curl -s 'http://localhost:5000/search?q=%3Cscript%3Ealert(1)%3C/script%3E' | grep -q '&lt;script&gt;'
+        missing: a resposta não traz o termo escapado.
+      - description: tag <script> não aparece crua na resposta
+        command: curl -s 'http://localhost:5000/search?q=%3Cscript%3Ealert(1)%3C/script%3E' | grep -q '<script>alert(1)</script>'
+        expected_exit_code: 1
+        missing: a tag ainda é refletida sem escaping.
+      success_message: Corrigido! A tag agora aparece escapada (&lt;script&gt;) em vez de ser interpretada.
+      error_message: A correção ainda não está completa. Revise como o termo é inserido no HTML e reinicie o serviço.
 
 recovery:
-  reset_command: "cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp"
+  reset_command: "cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp && rm -rf /app/evidencias && mkdir -p /app/evidencias"

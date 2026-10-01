@@ -22,13 +22,18 @@ tasks:
       a esse token — ele só busca o registro pelo ID informado. Isso é um
       IDOR: a referência ao objeto (o ID) é direta e não validada.
     steps:
-      - "No terminal ao lado, rode `curl http://localhost:5000/api/users/1/profile` para ver o seu próprio perfil (usuário 1)."
+      - "No terminal ao lado, rode `curl -s http://localhost:5000/api/users/1/profile | tee /app/evidencias/recon.json` para ver o seu próprio perfil (usuário 1) — o `tee` mostra a resposta na tela e guarda uma cópia em `/app/evidencias/`, que é o que o validador confere."
       - "Observe a resposta JSON: contém nome, email e um campo `ssn_last4`."
     validation:
-      command: "curl -s http://localhost:5000/api/users/1/profile | grep -q email"
-      expected_exit_code: 0
-      success_message: "Certo, você confirmou que a API responde para o usuário 1."
-      error_message: "A API não respondeu como esperado. Confira se o container terminou de subir (pode levar ~10s)."
+      checks:
+      - description: evidência /app/evidencias/recon.json salva
+        command: test -s /app/evidencias/recon.json
+        missing: o arquivo /app/evidencias/recon.json não existe ou está vazio — salve a resposta da API para o usuário 1 com `tee`.
+      - description: evidência é a resposta real da API para o usuário 1
+        command: python3 -c 'import json,urllib.request as u; a=json.load(open("/app/evidencias/recon.json")); b=json.load(u.urlopen("http://localhost:5000/api/users/1/profile")); raise SystemExit(a!=b)'
+        missing: o conteúdo salvo não bate com o que a API devolve hoje para o usuário 1.
+      success_message: Certo, você confirmou como a API responde para o seu próprio perfil (usuário 1).
+      error_message: A evidência do reconhecimento ainda não está como esperado.
 
   - id: exploit
     title: "2. Exploração — acesse dados de outro usuário"
@@ -36,13 +41,18 @@ tasks:
       Como não há checagem de propriedade do recurso, basta trocar o ID
       na URL para ver dados de qualquer outro usuário cadastrado.
     steps:
-      - "Rode `curl http://localhost:5000/api/users/2/profile`."
+      - "Rode `curl -s http://localhost:5000/api/users/2/profile | tee /app/evidencias/exploit.json`."
       - "Confirme que você recebeu o email e o ssn_last4 do usuário 2, sem nunca ter se autenticado como ele."
     validation:
-      command: "curl -s http://localhost:5000/api/users/2/profile | grep -q ssn_last4"
-      expected_exit_code: 0
-      success_message: "Exploração confirmada! Você acessou dados sensíveis de outro usuário só trocando o ID na URL."
-      error_message: "Ainda não encontrou. Tente `curl http://localhost:5000/api/users/2/profile`."
+      checks:
+      - description: evidência /app/evidencias/exploit.json salva
+        command: test -s /app/evidencias/exploit.json
+        missing: o arquivo /app/evidencias/exploit.json não existe ou está vazio — salve a resposta da API com `tee`.
+      - description: evidência contém dados reais de OUTRO usuário
+        command: 'python3 -c ''import json; d=json.load(open("/app/evidencias/exploit.json")); src=open("/app/app.py.original").read(); raise SystemExit(not (d.get("id") not in (None, 1) and d.get("ssn_last4") and ("\"ssn_last4\": \"%s\"" % d["ssn_last4"]) in src))'''
+        missing: o arquivo não traz o perfil de um usuário diferente do seu (o usuário autenticado é o 1), com os dados que a API devolveu.
+      success_message: Exploração confirmada! Você acessou dados sensíveis de outro usuário só trocando o ID na URL.
+      error_message: A evidência da exploração ainda não está como esperado.
 
   - id: fix
     title: "3. Correção — aplique a checagem de autorização"
@@ -57,10 +67,20 @@ tasks:
       - "Salve e reinicie o serviço com `supervisorctl restart flaskapp`."
     break_again_command: "cp /app/app.py.vulnerable /app/app.py && supervisorctl restart flaskapp"
     validation:
-      command: "curl -s -o /dev/null -w '%{http_code}' http://localhost:5000/api/users/2/profile"
-      expected_output_contains: "403"
-      success_message: "Corrigido! Agora a API retorna 403 Forbidden ao tentar acessar o perfil de outro usuário."
-      error_message: "A API ainda retorna 200. Revise a condição adicionada em app.py e confira se reiniciou o serviço."
+      checks:
+      - description: serviço flaskapp rodando no supervisor
+        command: supervisorctl status flaskapp | grep -q RUNNING
+        missing: o flaskapp não está RUNNING. Veja `supervisorctl status` e o log de erro configurado para ele no supervisor.
+      - description: seu próprio perfil (usuário 1) continua acessível
+        command: curl -s -o /dev/null -w '%{http_code}' http://localhost:5000/api/users/1/profile
+        expected_output: '200'
+        missing: a API deixou de responder para o próprio usuário — a correção não pode quebrar o uso legítimo.
+      - description: perfil de outro usuário (2) bloqueado
+        command: curl -s -o /dev/null -w '%{http_code}' http://localhost:5000/api/users/2/profile
+        expected_output: '403'
+        missing: a API ainda entrega o perfil de outro usuário.
+      success_message: Corrigido! A API agora retorna 403 Forbidden ao tentar acessar o perfil de outro usuário.
+      error_message: A correção ainda não está completa. Revise a checagem de autorização e reinicie o serviço.
 
 recovery:
-  reset_command: "cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp"
+  reset_command: "cp /app/app.py.original /app/app.py && supervisorctl restart flaskapp && rm -rf /app/evidencias && mkdir -p /app/evidencias"

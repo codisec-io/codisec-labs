@@ -22,12 +22,17 @@ tasks:
       que você rodar afeta só este ambiente isolado.
     steps:
       - "Veja o inventário: `cat /app/inventory.ini`"
-      - "Teste a conexão: `ansible all -i /app/inventory.ini -m ping`"
+      - "Teste a conexão e guarde a saída: `ansible all -i /app/inventory.ini -m ping | tee /app/evidencias/ping.txt`"
     validation:
-      command: "ansible all -i /app/inventory.ini -m ping | grep -q SUCCESS"
-      expected_exit_code: 0
-      success_message: "Conexão com o host do inventário confirmada."
-      error_message: "Confira se o arquivo /app/inventory.ini existe e tem o host localhost configurado."
+      checks:
+      - description: evidência /app/evidencias/ping.txt salva
+        command: test -s /app/evidencias/ping.txt
+        missing: o arquivo /app/evidencias/ping.txt não existe ou está vazio — salve a saída do ping com `tee`.
+      - description: evidência mostra o host do inventário respondendo ao ping
+        command: 'grep -q ''localhost | SUCCESS'' /app/evidencias/ping.txt && grep -q ''"ping": "pong"'' /app/evidencias/ping.txt'
+        missing: a saída salva não mostra o host do inventário respondendo com sucesso.
+      success_message: Conexão com o host do inventário confirmada.
+      error_message: A evidência do teste de conexão ainda não está como esperado.
 
   - id: first-playbook
     title: "2. Escreva um playbook que instala um pacote"
@@ -40,10 +45,21 @@ tasks:
       - "Adicione: um play com `hosts: all`, e uma task usando o módulo `ansible.builtin.package` com `name: htop` e `state: present`."
       - "Rode: `ansible-playbook -i /app/inventory.ini /app/playbook.yml`"
     validation:
-      command: "which htop"
-      expected_exit_code: 0
-      success_message: "htop foi instalado com sucesso pelo playbook."
-      error_message: "htop não foi encontrado. Confira a task de instalação no playbook.yml."
+      checks:
+      - description: playbook /app/playbook.yml existe
+        command: test -s /app/playbook.yml
+        missing: o arquivo /app/playbook.yml não existe ou está vazio.
+      - description: playbook é aceito pelo Ansible (syntax-check)
+        command: ansible-playbook -i /app/inventory.ini /app/playbook.yml --syntax-check
+        missing: o Ansible rejeita o playbook — rode o mesmo comando com --syntax-check para ver o erro exato.
+      - description: playbook declara o pacote htop
+        command: grep -qw htop /app/playbook.yml
+        missing: o playbook não menciona o pacote que o lab pede.
+      - description: htop instalado no sistema
+        command: dpkg-query -W -f='${Status}' htop 2>/dev/null | grep -q 'install ok installed'
+        missing: o pacote ainda não está instalado — o playbook foi executado?
+      success_message: htop foi instalado com sucesso pelo playbook.
+      error_message: O playbook ainda não está completo.
 
   - id: idempotency
     title: "3. Confirme a idempotência"
@@ -54,13 +70,21 @@ tasks:
       entre automação declarativa (Ansible/Terraform) e um script
       imperativo comum.
     steps:
-      - "Rode o mesmo playbook de novo: `ansible-playbook -i /app/inventory.ini /app/playbook.yml`"
+      - "Rode o mesmo playbook de novo, guardando a saída: `ansible-playbook -i /app/inventory.ini /app/playbook.yml | tee /app/evidencias/segunda-execucao.txt`"
       - "Observe na saída que a task aparece como `ok=` em vez de `changed=` dessa vez."
     validation:
-      command: "ansible-playbook -i /app/inventory.ini /app/playbook.yml | grep -E 'changed=0'"
-      expected_exit_code: 0
-      success_message: "Idempotência confirmada — a segunda execução não mudou nada, como esperado."
-      error_message: "A saída ainda mostra 'changed'. Isso é normal se você editou o playbook entre as execuções — rode de novo sem editar."
+      checks:
+      - description: evidência /app/evidencias/segunda-execucao.txt salva
+        command: test -s /app/evidencias/segunda-execucao.txt
+        missing: o arquivo /app/evidencias/segunda-execucao.txt não existe ou está vazio — salve a saída da segunda execução com `tee`.
+      - description: evidência mostra uma execução completa sem falhas e sem mudanças
+        command: grep -E 'ok=[0-9]+ +changed=0 +unreachable=0 +failed=0' /app/evidencias/segunda-execucao.txt
+        missing: o PLAY RECAP salvo não mostra changed=0 e failed=0 (se você editou o playbook entre as execuções, rode de novo).
+      - description: sistema já está no estado desejado (ansible-playbook --check sem mudanças)
+        command: ansible-playbook -i /app/inventory.ini /app/playbook.yml --check | grep -E 'changed=0 +unreachable=0 +failed=0'
+        missing: o Ansible ainda mudaria algo se rodasse agora.
+      success_message: Idempotência confirmada — a segunda execução não mudou nada, como esperado.
+      error_message: A evidência da idempotência ainda não está como esperado.
 
 recovery:
-  reset_command: "apt-get remove -y htop 2>/dev/null; rm -f /app/playbook.yml; true"
+  reset_command: "apt-get remove -y htop >/dev/null 2>&1; rm -f /app/playbook.yml; rm -rf /app/evidencias && mkdir -p /app/evidencias"

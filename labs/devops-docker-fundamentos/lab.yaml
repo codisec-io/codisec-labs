@@ -29,10 +29,12 @@ tasks:
       - "Veja o conteúdo do Dockerfile com `cat Dockerfile`."
       - "Construa a imagem: `docker build -t meu-app:1.0 .`"
     validation:
-      command: "docker images meu-app:1.0 --format '{{.Repository}}'"
-      expected_output_contains: "meu-app"
-      success_message: "Imagem construída com sucesso!"
-      error_message: "A imagem não foi encontrada. Rode `docker build -t meu-app:1.0 .` dentro de /app/exemplo."
+      checks:
+      - description: imagem meu-app:1.0 existe no Docker do lab
+        command: docker image inspect meu-app:1.0 >/dev/null 2>&1
+        missing: a imagem meu-app:1.0 não aparece em `docker images`.
+      success_message: Imagem construída com sucesso!
+      error_message: A imagem ainda não foi construída.
 
   - id: run
     title: "2. Rode o container e entenda o isolamento"
@@ -45,10 +47,17 @@ tasks:
       - "Escreva um arquivo dentro dele: `docker exec teste1 sh -c 'echo oi > /tmp/arquivo.txt'`"
       - "Confirme que o arquivo existe: `docker exec teste1 cat /tmp/arquivo.txt`"
     validation:
-      command: "docker exec teste1 cat /tmp/arquivo.txt"
-      expected_output_contains: "oi"
-      success_message: "Container rodando e isolado corretamente."
-      error_message: "Confira se o container 'teste1' está rodando com `docker ps`."
+      checks:
+      - description: container teste1 rodando
+        command: docker inspect -f '{{.State.Running}}' teste1
+        expected_output: 'true'
+        missing: o container teste1 não está rodando — confira com `docker ps -a`.
+      - description: arquivo /tmp/arquivo.txt dentro do teste1 com o conteúdo pedido
+        command: docker exec teste1 cat /tmp/arquivo.txt
+        expected_output: oi
+        missing: o arquivo não existe dentro do container teste1 ou tem outro conteúdo.
+      success_message: Container rodando e isolado corretamente.
+      error_message: O container ainda não está como esperado.
 
   - id: volumes
     title: "3. Persista dados com um volume"
@@ -66,10 +75,20 @@ tasks:
       - "Suba outro container NOVO com o mesmo volume: `docker run --name teste3 -v dados-persistentes:/dados -d meu-app:1.0`"
       - "Confirme que o arquivo ainda existe: `docker exec teste3 cat /dados/arquivo.txt`"
     validation:
-      command: "docker exec teste3 cat /dados/arquivo.txt"
-      expected_output_contains: "persisto"
-      success_message: "O dado sobreviveu à remoção do container — esse é o papel de um volume."
-      error_message: "Confira se seguiu todos os passos na ordem, incluindo remover o teste2 antes de subir o teste3."
+      checks:
+      - description: container teste2 foi removido
+        command: docker inspect teste2 >/dev/null 2>&1
+        expected_exit_code: 1
+        missing: o teste2 ainda existe — o ponto do passo é remover o container e ver o dado sobreviver.
+      - description: container teste3 rodando com o volume dados-persistentes em /dados
+        command: docker inspect -f '{{range .Mounts}}{{.Name}}:{{.Destination}} {{end}}' teste3 | grep -q 'dados-persistentes:/dados'
+        missing: o teste3 não existe ou não está com o volume dados-persistentes montado em /dados.
+      - description: dado gravado pelo teste2 aparece no teste3
+        command: docker exec teste3 cat /dados/arquivo.txt
+        expected_output: persisto
+        missing: o arquivo /dados/arquivo.txt não está no volume visto pelo teste3.
+      success_message: O dado sobreviveu à remoção do container — esse é o papel de um volume.
+      error_message: Confira se seguiu todos os passos na ordem, incluindo remover o teste2 antes de subir o teste3.
 
 recovery:
   reset_command: "docker rm -f teste1 teste2 teste3 2>/dev/null; docker volume rm dados-persistentes 2>/dev/null; true"

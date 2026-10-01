@@ -24,13 +24,18 @@ tasks:
       senhas em connection strings, etc).
     steps:
       - "Vá para o repositório: `cd /app/repo`"
-      - "Rode: `gitleaks detect --source . -v`"
+      - "Rode, guardando o relatório: `gitleaks detect --source . -v 2>&1 | tee /app/evidencias/gitleaks.txt`"
       - "Observe que ele encontra pelo menos 2 achados: uma AWS key e uma senha de banco."
     validation:
-      command: "cd /app/repo && gitleaks detect --source ."
-      expected_exit_code: 1
-      success_message: "Scan rodou e confirmou a presença de secrets no repositório (gitleaks retorna exit code != 0 quando encontra algo, de propósito, pra quebrar o CI)."
-      error_message: "Confira se está na pasta /app/repo."
+      checks:
+      - description: evidência /app/evidencias/gitleaks.txt salva
+        command: test -s /app/evidencias/gitleaks.txt
+        missing: o arquivo /app/evidencias/gitleaks.txt não existe ou está vazio — salve a saída do gitleaks com `tee`.
+      - description: relatório do gitleaks com achados em config.py
+        command: 'grep -q ''Finding:'' /app/evidencias/gitleaks.txt && grep -q ''File: *config.py'' /app/evidencias/gitleaks.txt'
+        missing: o relatório salvo não mostra achados em config.py (usou -v para ver o detalhe?).
+      success_message: Scan rodou e confirmou a presença de secrets no repositório (gitleaks retorna exit code != 0 quando encontra algo, de propósito, pra quebrar o CI).
+      error_message: A evidência do scan ainda não está como esperado.
 
   - id: remove-current
     title: "2. Remova o secret do arquivo atual"
@@ -43,10 +48,20 @@ tasks:
       - "Adicione `import os` no topo do arquivo se ainda não existir."
       - "Rode `git -C /app/repo commit -am 'remove hardcoded secret'`."
     validation:
-      command: "grep -c 'AKIA' /app/repo/config.py"
-      expected_output_contains: "0"
-      success_message: "O secret não está mais no arquivo atual."
-      error_message: "Ainda há uma chave AKIA... no arquivo. Revise a edição."
+      checks:
+      - description: nenhuma chave AWS (AKIA...) no config.py atual
+        command: grep -c AKIA /app/repo/config.py
+        expected_output: '0'
+        missing: o arquivo ainda contém uma chave AKIA...
+      - description: config.py continua sendo Python válido
+        command: python3 -m py_compile /app/repo/config.py
+        missing: o config.py tem erro de sintaxe depois da edição — rode `python3 /app/repo/config.py` para ver.
+      - description: remoção commitada (o último commit não tem a chave)
+        command: git -C /app/repo show HEAD:config.py | grep -c AKIA
+        expected_output: '0'
+        missing: a edição ainda não foi commitada — `git -C /app/repo status` mostra o que falta.
+      success_message: O secret não está mais no arquivo atual nem no último commit.
+      error_message: A remoção do secret ainda não está completa.
 
   - id: understand-history
     title: "3. Entenda por que isso NÃO resolve sozinho"
@@ -59,13 +74,18 @@ tasks:
       `git filter-repo` ou BFG Repo-Cleaner — mas isso reescreve hashes
       de commit e exige coordenação com todo o time.
     steps:
-      - "Rode `gitleaks detect --source /app/repo -v` de novo (sem --no-git ou flags de branch única) e note que o achado no histórico ainda aparece."
+      - "Rode `gitleaks detect --source /app/repo -v 2>&1 | tee /app/evidencias/historico.txt` de novo (sem --no-git ou flags de branch única) e note que o achado no histórico ainda aparece — veja em qual commit."
       - "Rode `git -C /app/repo log --all -p -- config.py | grep AKIA` para ver a chave antiga ainda visível no histórico."
     validation:
-      command: "git -C /app/repo log --all -p -- config.py | grep -c AKIA"
-      expected_exit_code: 0
-      success_message: "Exato — a chave antiga ainda está no histórico. Na vida real, o próximo passo seria revogar a credencial na AWS IMEDIATAMENTE, e só depois reescrever o histórico se necessário."
-      error_message: "Rode o comando de log sugerido no passo anterior."
+      checks:
+      - description: evidência /app/evidencias/historico.txt salva
+        command: test -s /app/evidencias/historico.txt
+        missing: o arquivo /app/evidencias/historico.txt não existe ou está vazio — rode o gitleaks de novo guardando a saída com `tee`.
+      - description: relatório aponta a chave num commit ANTIGO (não no último)
+        command: 'c=$(git -C /app/repo rev-list --max-parents=0 HEAD) && h=$(git -C /app/repo rev-parse HEAD) && test "$c" != "$h" && grep -q "Commit: *$c" /app/evidencias/historico.txt'
+        missing: o relatório salvo não mostra o achado no commit antigo (rode depois de commitar a remoção do passo 2).
+      success_message: Exato — a chave antiga ainda está no histórico. Na vida real, o próximo passo seria revogar a credencial na AWS IMEDIATAMENTE, e só depois reescrever o histórico se necessário.
+      error_message: A evidência do histórico ainda não está como esperado.
 
 recovery:
-  reset_command: "rm -rf /app/repo && cp -r /app/repo.original /app/repo"
+  reset_command: "rm -rf /app/repo && cp -r /app/repo.original /app/repo && rm -rf /app/evidencias && mkdir -p /app/evidencias"

@@ -23,13 +23,21 @@ tasks:
       ausente, IAM excessivamente permissivo, etc.
     steps:
       - "Vá para a pasta do projeto: `cd /app/infra`"
-      - "Rode: `tfsec .`"
+      - "Rode, guardando o relatório: `tfsec . | tee /app/evidencias/tfsec.txt`"
       - "Leia a saída: ela aponta o arquivo, a linha e a regra violada (ex: aws-s3-block-public-acls, aws-vpc-no-public-ingress-sgr)."
     validation:
-      command: "cd /app/infra && tfsec . 2>&1 | grep -q 'aws-s3'"
-      expected_exit_code: 0
-      success_message: "Você rodou o scan e encontrou o achado no bucket S3."
-      error_message: "Confira se está na pasta /app/infra antes de rodar `tfsec .`"
+      checks:
+      - description: evidência /app/evidencias/tfsec.txt salva
+        command: test -s /app/evidencias/tfsec.txt
+        missing: o arquivo /app/evidencias/tfsec.txt não existe ou está vazio — salve a saída do tfsec com `tee`.
+      - description: relatório do tfsec com achados
+        command: grep -q 'problem(s) detected' /app/evidencias/tfsec.txt
+        missing: o arquivo salvo não é o resumo de um scan do tfsec com achados.
+      - description: relatório inclui o achado do bucket S3
+        command: grep -q 'aws-s3-' /app/evidencias/tfsec.txt
+        missing: o relatório salvo não mostra os achados do S3 (rodou em /app/infra?).
+      success_message: Você rodou o scan e encontrou os achados de S3 e de Security Group.
+      error_message: A evidência do scan ainda não está como esperado.
 
   - id: fix-s3
     title: "2. Corrija o bucket S3 público"
@@ -42,10 +50,16 @@ tasks:
       - "Adicione um recurso `aws_s3_bucket_public_access_block` referenciando o bucket, com todos os 4 campos (`block_public_acls`, `block_public_policy`, `ignore_public_acls`, `restrict_public_buckets`) como `true`."
       - "Rode `tfsec .` de novo pra confirmar que o achado sumiu."
     validation:
-      command: "cd /app/infra && tfsec . 2>&1 | grep -cE 'aws-s3-(block-public-acls|block-public-policy|ignore-public-acls|no-public-buckets|specify-public-access-block)'"
-      expected_output_contains: "0"
-      success_message: "Bucket corrigido — o bloqueio de acesso público está aplicado."
-      error_message: "O tfsec ainda está apontando o problema no S3. Revise o bloco aws_s3_bucket_public_access_block."
+      checks:
+      - description: tfsec consegue analisar o Terraform de /app/infra
+        command: tfsec /app/infra --no-colour 2>&1 | grep -qE 'problem\(s\) detected|No problems detected'
+        missing: o tfsec não conseguiu analisar os arquivos — rode `tfsec .` em /app/infra e leia o erro (sintaxe HCL?).
+      - description: nenhum achado de bloqueio de acesso público no S3
+        command: tfsec /app/infra --no-colour 2>&1 | grep -cE 'aws-s3-(block-public-acls|block-public-policy|ignore-public-acls|no-public-buckets|specify-public-access-block)'
+        expected_output: '0'
+        missing: o tfsec ainda aponta falta de bloqueio de acesso público no bucket.
+      success_message: Bucket corrigido — o bloqueio de acesso público está aplicado.
+      error_message: O tfsec ainda está apontando o problema no S3.
 
   - id: fix-sg
     title: "3. Corrija o Security Group aberto ao mundo"
@@ -59,10 +73,19 @@ tasks:
       - "Troque o `cidr_blocks = [\"0.0.0.0/0\"]` da porta 22 para o CIDR da sua rede interna, ex: `cidr_blocks = [\"10.0.0.0/16\"]`."
       - "Rode `tfsec .` novamente."
     validation:
-      command: "cd /app/infra && tfsec . 2>&1 | grep -c 'aws-vpc-no-public-ingress'"
-      expected_output_contains: "0"
-      success_message: "Security Group corrigido — não há mais ingress irrestrito."
-      error_message: "Ainda há um achado de ingress público. Confira se o CIDR foi trocado no arquivo correto."
+      checks:
+      - description: tfsec consegue analisar o Terraform de /app/infra
+        command: tfsec /app/infra --no-colour 2>&1 | grep -qE 'problem\(s\) detected|No problems detected'
+        missing: o tfsec não conseguiu analisar os arquivos — rode `tfsec .` em /app/infra e leia o erro (sintaxe HCL?).
+      - description: nenhum ingress aberto para a internet (aws-ec2-no-public-ingress-sgr)
+        command: tfsec /app/infra --no-colour 2>&1 | grep -c 'aws-ec2-no-public-ingress-sgr'
+        expected_output: '0'
+        missing: o tfsec ainda aponta uma regra de entrada liberada para 0.0.0.0/0.
+      - description: a regra de SSH (porta 22) continua existindo
+        command: grep -q 'from_port *= *22' /app/infra/sg.tf
+        missing: a regra de entrada da porta 22 sumiu — a correção é restringir a origem, não apagar o acesso.
+      success_message: Security Group corrigido — não há mais ingress irrestrito.
+      error_message: Ainda há um achado de ingress público.
 
 recovery:
-  reset_command: "cp -r /app/infra.original/* /app/infra/"
+  reset_command: "rm -rf /app/infra && cp -r /app/infra.original /app/infra && rm -rf /app/evidencias && mkdir -p /app/evidencias"
