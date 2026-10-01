@@ -14,7 +14,11 @@ var version = "dev"
 // Execute roda a CLI a partir de main.go.
 func Execute() {
 	if err := newRootCmd().Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, "erro:", err)
+		// Erro de mensagem vazia (ex: validação que falhou) já foi
+		// explicado na saída do comando — só sai com código 1.
+		if msg := err.Error(); msg != "" {
+			fmt.Fprintln(os.Stderr, "erro:", msg)
+		}
 		os.Exit(1)
 	}
 }

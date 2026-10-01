@@ -16,15 +16,29 @@ const blog = defineCollection({
 // labs/ vive na raiz do repositório (fora de site/), não em src/content/,
 // porque é a fonte de verdade compartilhada com scripts/build_catalog.py
 // e com a CLI — não duplicar os lab.yaml para dentro do site.
+const labCheck = z.object({
+  description: z.string().optional(),
+  command: z.string(),
+  expected_exit_code: z.number().optional(),
+  expected_output: z.string().optional(),
+  expected_output_contains: z.string().optional(),
+  missing: z.string().optional(),
+});
+
 const labTask = z.object({
   id: z.string(),
   title: z.string(),
   theory: z.string(),
   steps: z.array(z.string()),
   break_again_command: z.string().optional(),
+  // Pistas: só a CLI mostra (codisec lab hint). A página do lab NÃO as
+  // renderiza — ver src/pages/labs/[id].astro.
+  hints: z.array(z.string()).optional(),
   validation: z.object({
-    command: z.string(),
+    checks: z.array(labCheck).optional(),
+    command: z.string().optional(),
     expected_exit_code: z.number().optional(),
+    expected_output: z.string().optional(),
     expected_output_contains: z.string().optional(),
     success_message: z.string(),
     error_message: z.string(),

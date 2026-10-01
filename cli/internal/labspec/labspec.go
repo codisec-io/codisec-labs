@@ -32,34 +32,76 @@ type Catalog struct {
 	Labs          []CatalogEntry `json:"labs"`
 }
 
-// Validation é o bloco validation de uma task.
-type Validation struct {
-	Command                string `json:"command"`
-	ExpectedExitCode       *int   `json:"expected_exit_code,omitempty"`
+// Check é uma checagem objetiva do estado real do container: um
+// comando e o resultado esperado dele.
+type Check struct {
+	// Description diz O QUE é checado ("serviço flaskapp rodando") —
+	// aparece como [ok]/[falhou] na saída do validate.
+	Description string `json:"description,omitempty"`
+	Command     string `json:"command"`
+	// ExpectedExitCode: exit code exigido. Sem nenhum dos três campos
+	// Expected*, o padrão é exigir exit 0.
+	ExpectedExitCode *int `json:"expected_exit_code,omitempty"`
+	// ExpectedOutput: a saída inteira (sem espaços/quebras nas pontas)
+	// precisa ser IGUAL a este valor. Use para números e códigos HTTP —
+	// "0" não casa com "10".
+	ExpectedOutput string `json:"expected_output,omitempty"`
+	// ExpectedOutputContains: a saída precisa CONTER este trecho. Não
+	// use para números (ver ExpectedOutput).
 	ExpectedOutputContains string `json:"expected_output_contains,omitempty"`
-	SuccessMessage         string `json:"success_message"`
-	ErrorMessage           string `json:"error_message"`
+	// Missing explica o que falta quando a checagem falha — sem
+	// entregar a solução.
+	Missing string `json:"missing,omitempty"`
 }
 
-// Passed diz se o resultado de validation.command satisfaz a
-// validação. Mesma regra no host (docker exec) e dentro do container
-// (codisec lab validate rodando lá) — por isso mora aqui, não em cmd/.
-func (v Validation) Passed(exitCode int, output string) bool {
-	if v.ExpectedExitCode != nil {
-		if exitCode != *v.ExpectedExitCode {
+// Passed diz se o resultado do comando satisfaz a checagem. Mesma
+// regra no host (docker exec) e dentro do container (codisec lab
+// validate rodando lá) — por isso mora aqui, não em cmd/.
+func (c Check) Passed(exitCode int, output string) bool {
+	switch {
+	case c.ExpectedExitCode != nil:
+		if exitCode != *c.ExpectedExitCode {
 			return false
 		}
-	} else if v.ExpectedOutputContains == "" {
-		// Nem exit code nem saída esperada foram declarados no
-		// lab.yaml — cai pro padrão mais comum: sucesso é sair com 0.
+	case c.ExpectedOutput == "" && c.ExpectedOutputContains == "":
 		if exitCode != 0 {
 			return false
 		}
 	}
-	if v.ExpectedOutputContains != "" && !strings.Contains(output, v.ExpectedOutputContains) {
+	if c.ExpectedOutput != "" && strings.TrimSpace(output) != c.ExpectedOutput {
+		return false
+	}
+	if c.ExpectedOutputContains != "" && !strings.Contains(output, c.ExpectedOutputContains) {
 		return false
 	}
 	return true
+}
+
+// Validation é o bloco validation de uma task: uma lista de checagens
+// (Checks) ou, no formato antigo ainda aceito, uma checagem única nos
+// campos de topo (Command/Expected*).
+type Validation struct {
+	Checks                 []Check `json:"checks,omitempty"`
+	Command                string  `json:"command,omitempty"`
+	ExpectedExitCode       *int    `json:"expected_exit_code,omitempty"`
+	ExpectedOutput         string  `json:"expected_output,omitempty"`
+	ExpectedOutputContains string  `json:"expected_output_contains,omitempty"`
+	SuccessMessage         string  `json:"success_message"`
+	ErrorMessage           string  `json:"error_message"`
+}
+
+// AllChecks devolve as checagens da validação, convertendo o formato
+// antigo (checagem única nos campos de topo) numa lista de um item.
+func (v Validation) AllChecks() []Check {
+	if len(v.Checks) > 0 {
+		return v.Checks
+	}
+	return []Check{{
+		Command:                v.Command,
+		ExpectedExitCode:       v.ExpectedExitCode,
+		ExpectedOutput:         v.ExpectedOutput,
+		ExpectedOutputContains: v.ExpectedOutputContains,
+	}}
 }
 
 // Task é uma tarefa dentro de um lab (theory → steps → validation).
@@ -70,6 +112,10 @@ type Task struct {
 	Steps             []string   `json:"steps"`
 	BreakAgainCommand string     `json:"break_again_command,omitempty"`
 	Validation        Validation `json:"validation"`
+	// Hints são as pistas progressivas (nível 1 → 3). Servidas só pela
+	// CLI do host (`codisec lab hint`); nunca vão pro lab.json montado
+	// no container (ver Checks) nem pra página do lab no site.
+	Hints []string `json:"hints,omitempty"`
 }
 
 // Recovery é o bloco recovery de um lab.
