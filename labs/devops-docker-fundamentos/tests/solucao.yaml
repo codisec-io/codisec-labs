@@ -1,0 +1,19 @@
+# Solução de referência usada por scripts/test_lab_validators.py.
+# NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
+# só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
+ready: "docker info"
+tasks:
+  build:
+    solve: cd /app/exemplo && docker build -t meu-app:1.0 .
+  run:
+    solve: |
+      docker run --name teste1 -d meu-app:1.0
+      docker exec teste1 sh -c 'echo oi > /tmp/arquivo.txt'
+  volumes:
+    solve: |
+      docker rm -f teste1
+      docker volume create dados-persistentes
+      docker run --name teste2 -v dados-persistentes:/dados -d meu-app:1.0
+      docker exec teste2 sh -c 'echo persisto > /dados/arquivo.txt'
+      docker rm -f teste2
+      docker run --name teste3 -v dados-persistentes:/dados -d meu-app:1.0

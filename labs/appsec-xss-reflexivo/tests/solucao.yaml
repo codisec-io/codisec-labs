@@ -1,0 +1,13 @@
+# Solução de referência usada por scripts/test_lab_validators.py.
+# NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
+# só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
+ready: "curl -sf -o /dev/null 'http://localhost:5000/search?q=x'"
+tasks:
+  recon:
+    solve: curl -s 'http://localhost:5000/search?q=teste' | tee /app/evidencias/recon.html
+  exploit:
+    solve: curl -s 'http://localhost:5000/search?q=%3Cscript%3Ealert(1)%3C/script%3E' | tee /app/evidencias/exploit.html
+  fix:
+    files:
+      image/app.py.fixed.reference: /app/app.py
+    solve: supervisorctl restart flaskapp

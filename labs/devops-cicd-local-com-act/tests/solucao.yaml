@@ -1,0 +1,22 @@
+# Solução de referência usada por scripts/test_lab_validators.py.
+# NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
+# só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
+ready: "docker info"
+tasks:
+  run-broken:
+    solve: cd /app/repo && (act -j test 2>&1 | tee /app/evidencias/act-falha.log || true)
+  diagnose:
+    solve: |
+      cd /app/repo
+      act -j test -v 2>&1 | tee /app/evidencias/act-verbose.log >/dev/null || true
+      cp .github/workflows/test.yml /tmp/test.yml.bak
+      # passos de versão entre o pip install e o pytest
+      sed -i 's/^      - run: pytest$/      - run: python --version\n      - run: pytest --version\n      - run: pytest/' .github/workflows/test.yml
+      cat .github/workflows/test.yml
+      act -j test 2>&1 | tee /app/evidencias/act-versoes.log || true
+      cp /tmp/test.yml.bak .github/workflows/test.yml
+  fix:
+    solve: |
+      cd /app/repo
+      sed -i 's/^pytest==4.6.0$/pytest>=7.0/' requirements.txt
+      act -j test 2>&1 | tee /app/evidencias/act-sucesso.log

@@ -1,0 +1,15 @@
+# Solução de referência usada por scripts/test_lab_validators.py.
+# NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
+# só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
+tasks:
+  scan:
+    solve: cd /app/repo && (gitleaks detect --source . -v 2>&1 | tee /app/evidencias/gitleaks.txt || true)
+  remove-current:
+    solve: |
+      cd /app/repo
+      sed -i 's/^AWS_KEY = .*/AWS_KEY = os.environ.get("AWS_KEY")/' config.py
+      sed -i '1i import os' config.py
+      git commit -qam 'remove hardcoded secret'
+  understand-history:
+    solve: |
+      gitleaks detect --source /app/repo -v 2>&1 | tee /app/evidencias/historico.txt || true

@@ -1,0 +1,14 @@
+# Solução de referência usada por scripts/test_lab_validators.py.
+# NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
+# só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
+ready: "curl -s -o /dev/null -X POST http://localhost:5000/login -d user=alice"
+tasks:
+  recon:
+    solve: curl -s -X POST http://localhost:5000/login -d 'user=alice' | tee /app/token.txt
+  exploit:
+    solve: |
+      curl -s http://localhost:5000/admin -H "Authorization: Bearer $(python3 /app/forge_token.py)" | tee /app/evidencias/admin.json
+  fix:
+    files:
+      image/app.py.fixed.reference: /app/app.py
+    solve: supervisorctl restart flaskapp

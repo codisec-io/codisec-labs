@@ -1,0 +1,20 @@
+# Solução de referência usada por scripts/test_lab_validators.py.
+# NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
+# só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
+tasks:
+  inventory:
+    solve: ansible all -i /app/inventory.ini -m ping | tee /app/evidencias/ping.txt
+  first-playbook:
+    solve: |
+      cat > /app/playbook.yml <<'YML'
+      - name: Ferramentas de diagnóstico
+        hosts: all
+        tasks:
+          - name: htop instalado
+            ansible.builtin.package:
+              name: htop
+              state: present
+      YML
+      ansible-playbook -i /app/inventory.ini /app/playbook.yml
+  idempotency:
+    solve: ansible-playbook -i /app/inventory.ini /app/playbook.yml | tee /app/evidencias/segunda-execucao.txt

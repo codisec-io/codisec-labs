@@ -1,0 +1,23 @@
+# Solução de referência usada por scripts/test_lab_validators.py.
+# NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
+# só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
+tasks:
+  scan:
+    solve: cd /app/repo && (semgrep --config=auto . | tee /app/evidencias/semgrep.txt || true)
+  fix-sqli:
+    solve: |
+      cd /app/repo
+      python3 - <<'PY'
+      import re, pathlib
+      p = pathlib.Path("db.py")
+      s = p.read_text()
+      s = s.replace('''    query = f"SELECT * FROM users WHERE name = '{name}'"
+          cursor = conn.execute(query)''', '''    cursor = conn.execute("SELECT * FROM users WHERE name = ?", (name,))''')
+      p.write_text(s)
+      PY
+      grep -n 'name = ?' db.py
+  fix-eval:
+    solve: |
+      cd /app/repo
+      sed -i 's/^    resultado = eval(expressao)$/    import ast\n    resultado = ast.literal_eval(expressao)/' calc.py
+      grep -n literal_eval calc.py

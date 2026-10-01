@@ -1,0 +1,17 @@
+# Solução de referência usada por scripts/test_lab_validators.py.
+# NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
+# só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
+ready: "docker image inspect app-vulneravel:old >/dev/null"
+ready_timeout: 300
+tasks:
+  scan:
+    solve: trivy image app-vulneravel:old --severity HIGH,CRITICAL | tee /app/evidencias/scan.txt
+  count:
+    solve: |
+      trivy image app-vulneravel:old --severity CRITICAL --format json --output /app/evidencias/critical-old.json
+      grep -c VulnerabilityID /app/evidencias/critical-old.json
+  fix:
+    solve: |
+      sed -i 's/^FROM debian:9$/FROM debian:12-slim/' /app/Dockerfile
+      docker build -t app-vulneravel:new /app
+      trivy image app-vulneravel:new --severity CRITICAL --format json | grep -c VulnerabilityID || true

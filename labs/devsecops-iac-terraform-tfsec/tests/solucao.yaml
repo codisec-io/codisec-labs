@@ -1,0 +1,22 @@
+# Solução de referência usada por scripts/test_lab_validators.py.
+# NUNCA vai para a imagem (fica fora de image/) nem para o site (o site
+# só lê lab.yaml). Cada passo aplica a solução REAL dentro do container.
+tasks:
+  scan:
+    solve: cd /app/infra && (tfsec . | tee /app/evidencias/tfsec.txt || true)
+  fix-s3:
+    solve: |
+      cat >> /app/infra/s3.tf <<'TF'
+
+      resource "aws_s3_bucket_public_access_block" "dados" {
+        bucket                  = aws_s3_bucket.dados.id
+        block_public_acls       = true
+        block_public_policy     = true
+        ignore_public_acls      = true
+        restrict_public_buckets = true
+      }
+      TF
+  fix-sg:
+    solve: |
+      # só o ingress (primeira ocorrência); o egress continua 0.0.0.0/0
+      sed -i '0,/cidr_blocks = \["0.0.0.0\/0"\]/s//cidr_blocks = ["10.0.0.0\/16"]/' /app/infra/sg.tf
