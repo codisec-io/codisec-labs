@@ -7,6 +7,19 @@
 # e documentada: dind isolado, não socket mount do host).
 FROM docker:24-dind
 
+# Camada comum de terminal (bash, nano, prompt padrão, inputrc UTF-8 e o
+# validador `codisec` em /usr/local/bin) — a mesma da base Debian, ver
+# lab-base/. `aguarda-docker` faz o terminal esperar o dockerd interno
+# subir, com aviso, antes do primeiro prompt.
+COPY --from=ghcr.io/codisec-io/lab-base-layer:latest / /
+RUN chmod 0755 /usr/local/bin/codisec /usr/local/lib/codisec/install-base.sh \
+    && /usr/local/lib/codisec/install-base.sh \
+    && touch /usr/local/lib/codisec/aguarda-docker
+ENV LANG=pt_BR.UTF-8 \
+    LC_ALL=pt_BR.UTF-8 \
+    EDITOR=nano \
+    VISUAL=nano
+
 RUN mkdir -p /app/exemplo
 COPY exemplo/Dockerfile /app/exemplo/Dockerfile
 

@@ -1,12 +1,12 @@
 # Imagem do lab devsecops-secrets-detection — publicada em
 # ghcr.io/codisec-io/lab-gitleaks
-FROM debian:12-slim
+FROM ghcr.io/codisec-io/lab-base-debian:latest
+# Base comum: bash, nano, locale pt_BR.UTF-8, prompt padrão e o
+# validador `codisec` em /usr/local/bin (ver lab-base/).
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         git \
         curl \
-        vim \
-        nano \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 

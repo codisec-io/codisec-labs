@@ -1,10 +1,10 @@
 # Imagem do lab appsec-xss-reflexivo — publicada em
 # ghcr.io/codisec-io/lab-flask-xss
-FROM python:3.11-slim
+FROM ghcr.io/codisec-io/lab-base-debian:latest
+# Base comum: bash, nano, locale pt_BR.UTF-8, prompt padrão e o
+# validador `codisec` em /usr/local/bin (ver lab-base/).
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        vim \
-        nano \
         curl \
         supervisor \
     && rm -rf /var/lib/apt/lists/*

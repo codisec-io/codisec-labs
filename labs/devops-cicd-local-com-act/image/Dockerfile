@@ -11,7 +11,20 @@
 # e o pip install do próprio workflow também busca pacotes do PyPI.
 FROM docker:24-dind
 
-RUN apk add --no-cache git bash
+# Camada comum de terminal (bash, nano, prompt padrão, inputrc UTF-8 e o
+# validador `codisec` em /usr/local/bin) — a mesma da base Debian, ver
+# lab-base/. `aguarda-docker` faz o terminal esperar o dockerd interno
+# subir, com aviso, antes do primeiro prompt.
+COPY --from=ghcr.io/codisec-io/lab-base-layer:latest / /
+RUN chmod 0755 /usr/local/bin/codisec /usr/local/lib/codisec/install-base.sh \
+    && /usr/local/lib/codisec/install-base.sh \
+    && touch /usr/local/lib/codisec/aguarda-docker
+ENV LANG=pt_BR.UTF-8 \
+    LC_ALL=pt_BR.UTF-8 \
+    EDITOR=nano \
+    VISUAL=nano
+
+RUN apk add --no-cache git
 
 # Instala o act via script oficial
 RUN wget -qO- https://raw.githubusercontent.com/nektos/act/master/install.sh | bash -s -- -b /usr/local/bin

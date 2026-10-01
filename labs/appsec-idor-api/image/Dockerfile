@@ -1,12 +1,11 @@
 # Imagem do lab appsec-idor-api — publicada em ghcr.io/codisec-io/lab-flask-idor
-FROM python:3.11-slim
+FROM ghcr.io/codisec-io/lab-base-debian:latest
+# Base comum: bash, nano, locale pt_BR.UTF-8, prompt padrão e o
+# validador `codisec` em /usr/local/bin (ver lab-base/).
 
-# vim/nano pra edição dentro do lab (o lab.yaml instrui `vi /app/app.py`);
 # curl pra os comandos de validation/steps; supervisor pra permitir
 # `supervisorctl restart flaskapp` como pede o lab.yaml
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        vim \
-        nano \
         curl \
         supervisor \
     && rm -rf /var/lib/apt/lists/*

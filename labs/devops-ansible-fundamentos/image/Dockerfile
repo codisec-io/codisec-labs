@@ -1,13 +1,15 @@
 # Imagem do lab devops-ansible-fundamentos — publicada em
 # ghcr.io/codisec-io/lab-ansible-fundamentos
-FROM debian:12-slim
+#
+# Base comum: bash, nano, locale pt_BR.UTF-8, prompt padrão e o
+# validador `codisec` em /usr/local/bin (ver lab-base/).
+FROM ghcr.io/codisec-io/lab-base-debian:latest
 
+# python3-apt: o módulo apt/package do Ansible roda no python3 do
+# Debian (/usr/bin/python3), que é o interpretador que o Ansible
+# descobre sozinho no host gerenciado.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        vim \
-        nano \
         curl \
-        python3 \
-        python3-pip \
         python3-apt
 
 # IMPORTANTE: ao contrário dos outros labs, aqui NÃO limpamos
@@ -16,10 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # "No package matching 'htop' is available", mesmo com internet
 # disponível. O ganho de espaço não compensa quebrar o propósito do lab.
 
-# --break-system-packages necessário no Debian 12 (PEP 668, Python
-# "externally managed") — mesmo ajuste que já precisamos fazer no
-# build_catalog.py do site.
-RUN pip install --no-cache-dir --break-system-packages "ansible-core==2.17.*"
+RUN pip install --no-cache-dir "ansible-core==2.17.*"
 
 WORKDIR /app
 

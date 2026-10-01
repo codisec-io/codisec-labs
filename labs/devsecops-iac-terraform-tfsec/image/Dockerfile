@@ -10,11 +10,11 @@
 # Considerar migrar este lab pra `trivy config` no futuro — é troca de
 # comando quase mecânica (`tfsec .` vira `trivy config .`), mas exige
 # reescrever o lab.yaml (steps/validation), não só a imagem.
-FROM debian:12-slim
+FROM ghcr.io/codisec-io/lab-base-debian:latest
+# Base comum: bash, nano, locale pt_BR.UTF-8, prompt padrão e o
+# validador `codisec` em /usr/local/bin (ver lab-base/).
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        vim \
-        nano \
         curl \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*

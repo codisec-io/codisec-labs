@@ -3,7 +3,9 @@ set -e
 
 # Sobe o daemon Docker em background (mesmo padrão usado no lab
 # devops-docker-fundamentos).
-dockerd-entrypoint.sh &
+# Saída do dockerd vai pra /var/log/dockerd.log — é lá que o aluno (e o
+# aviso do prompt) olha se o Docker interno não subir.
+dockerd-entrypoint.sh >/var/log/dockerd.log 2>&1 &
 
 echo "Aguardando o daemon Docker ficar pronto..."
 until docker info >/dev/null 2>&1; do
