@@ -1,0 +1,28 @@
+name: Testar site
+
+# Mesmo teste que o deploy roda antes de publicar, mas também em PR —
+# pra quebrar antes do merge se um lab.yaml ou o template da página do
+# lab deixar de gerar os blocos copiáveis (start/reset/hint/validate).
+on:
+  pull_request:
+    paths:
+      - "site/**"
+      - "labs/**"
+      - ".github/workflows/test-site.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:pages

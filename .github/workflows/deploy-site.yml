@@ -46,6 +46,10 @@ jobs:
         working-directory: site
         run: npm run build
 
+      - name: Testar páginas dos labs (blocos copiáveis, saídas esperadas, pistas fora do HTML)
+        working-directory: site
+        run: npm run test:pages
+
       - name: Deploy no Cloudflare Pages
         uses: cloudflare/pages-action@v1
         with:

@@ -3,6 +3,14 @@ import { getCollection, type CollectionEntry } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import CopyButton from '../../components/CopyButton.astro';
 import { renderInlineMarkdown } from '../../lib/inlineMarkdown';
+import {
+  failureOutput,
+  hintCommand,
+  resetCommand,
+  startCommand,
+  successOutput,
+  validateCommand,
+} from '../../lib/validatorOutput';
 
 export async function getStaticPaths() {
   const labs = await getCollection('labs');
@@ -69,9 +77,15 @@ const difficultyLabel: Record<string, string> = {
           </div>
         )}
 
-        <div style="margin-top:24px;">
-          <p style="font-size:13px; color:var(--muted); margin-bottom:4px;">Rode este lab localmente:</p>
-          <CopyButton command={`codisec lab start ${data.id}`} />
+        <div class="lab-commands" data-testid="lab-commands">
+          <p class="cmd-label">Rode este lab localmente:</p>
+          <CopyButton command={startCommand(data.id)} />
+
+          <p class="cmd-label">Volta o lab ao estado inicial (recria o container do zero):</p>
+          <CopyButton command={resetCommand(data.id)} />
+
+          <p class="cmd-label">Precisa de ajuda? Uma pista por vez, do geral para o específico:</p>
+          <CopyButton command={hintCommand(data.id)} />
         </div>
 
         <p style="font-size:12.5px; color:var(--muted); margin-top:16px;">
@@ -88,21 +102,29 @@ const difficultyLabel: Record<string, string> = {
             <ol>
               {task.steps.map((step) => <li set:html={renderInlineMarkdown(step)} />)}
             </ol>
-            <p class="validation-hint">
-              Valide com <code>codisec lab validate {data.id} {task.id}</code>
-            </p>
+            <div class="task-validate" data-task-id={task.id}>
+              <p class="cmd-label">Valide este passo (no terminal do lab ou na sua máquina):</p>
+              <CopyButton command={validateCommand(data.id, task.id)} />
+              <details class="expected-output">
+                <summary>Saída esperada</summary>
+                <p class="cmd-label">Sucesso:</p>
+                <pre data-kind="success"><code>{successOutput(task)}</code></pre>
+                <p class="cmd-label">Falha (exemplo com todas as checagens falhando):</p>
+                <pre data-kind="failure"><code>{failureOutput(task)}</code></pre>
+              </details>
+            </div>
           </div>
         ))}
 
         <div class="task-card">
           <h3>Recuperar o lab</h3>
           <p class="theory">
-            Se algo der errado e você quiser recomeçar esta tarefa do zero,
-            sem perder o container inteiro:
+            Na sua máquina, o reset apaga o container do lab e cria outro do
+            zero, no estado inicial. Dentro do terminal do lab, o mesmo
+            comando refaz só o setup inicial (arquivos e serviços do
+            exercício), sem recriar o container.
           </p>
-          <p class="validation-hint">
-            <code>codisec lab reset {data.id}</code>
-          </p>
+          <CopyButton command={resetCommand(data.id)} />
         </div>
       </div>
     </div>

@@ -13,7 +13,8 @@
     "prebuild": "npm run catalog",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "test:pages": "node --test scripts/test-lab-pages.mjs"
   },
   "dependencies": {
     "@astrojs/rss": "^4.0.19",

@@ -290,10 +290,6 @@ section { padding: 72px 0; border-top: 1px solid var(--hairline); }
   font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--cyan);
   overflow-wrap: break-word; word-break: break-word;
 }
-.validation-hint {
-  font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--hairline);
-  padding-top: 12px; margin-top: 4px;
-}
 
 /* Como funciona — pipeline conectado, não cards */
 .pipeline { position: relative; }
@@ -372,3 +368,21 @@ footer {
 }
 footer a { color: var(--muted); text-decoration: none; margin-left: 18px; }
 footer a:hover { color: var(--text); }
+
+/* Blocos de comando da página do lab: start/reset/hint na lateral e
+   validate no fim de cada passo — todos com o mesmo CopyButton. */
+.lab-commands { margin-top: 24px; }
+.cmd-label { font-size: 13px; color: var(--muted); margin: 14px 0 0; }
+.lab-commands .cmd-label:first-child { margin-top: 0; }
+.task-validate { border-top: 1px solid var(--hairline); padding-top: 12px; margin-top: 4px; }
+.task-validate .cmd-label:first-child { margin-top: 0; }
+.expected-output { margin-top: 12px; font-size: 13px; }
+.expected-output summary { cursor: pointer; color: var(--cyan); }
+.expected-output pre {
+  background: var(--ink); border: 1px solid var(--hairline); border-radius: 4px;
+  padding: 10px 12px; margin-top: 6px; overflow-x: auto;
+}
+.expected-output pre code {
+  font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--text);
+  white-space: pre;
+}
