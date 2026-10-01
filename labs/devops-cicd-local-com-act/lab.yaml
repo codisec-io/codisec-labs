@@ -112,6 +112,12 @@ tasks:
     - Troque a versão fixada do pytest por uma que suporte o Python do job — por exemplo, qualquer versão 7 ou mais nova (`pytest>=7`) — e rode `act -j test` até ver `Job succeeded`.
     validation:
       checks:
+      - description: testes do projeto não foram alterados nem apagados
+        command: git -C /app/repo diff --quiet HEAD -- tests && test -n "$(git -C /app/repo ls-files tests)" && test -z "$(git -C /app/repo ls-files --deleted tests)"
+        missing: os arquivos em tests/ mudaram — a correção é no ambiente, não nos testes (`git -C /app/repo status`).
+      - description: o workflow continua rodando o pytest
+        command: 'grep -qE ''^\s*- run: pytest\s*$'' /app/repo/.github/workflows/test.yml'
+        missing: o passo que roda os testes saiu do workflow.
       - description: 'pipeline passa: `act -j test` termina com sucesso (roda o pipeline de verdade — pode levar até 3 minutos)'
         command: cd /app/repo && act -j test >/tmp/codisec-validate-act.log 2>&1
         missing: o pipeline ainda falha. O log desta execução ficou em /tmp/codisec-validate-act.log.

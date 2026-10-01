@@ -87,11 +87,10 @@ tasks:
         command: curl -s -o /dev/null -w '%{http_code}' http://localhost:5000/api/users/1/profile
         expected_output: '200'
         missing: a API deixou de responder para o próprio usuário — a correção não pode quebrar o uso legítimo.
-      - description: perfil de outro usuário (2) bloqueado
-        command: curl -s -o /dev/null -w '%{http_code}' http://localhost:5000/api/users/2/profile
-        expected_output: '403'
-        missing: a API ainda entrega o perfil de outro usuário.
-      success_message: Corrigido! A API agora retorna 403 Forbidden ao tentar acessar o perfil de outro usuário.
+      - description: perfil de outro usuário (2) bloqueado (403 ou 404)
+        command: c=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5000/api/users/2/profile); echo "$c"; case $c in 403|404) exit 0;; *) exit 1;; esac
+        missing: a API ainda entrega o perfil de outro usuário (esperado 403 ou 404).
+      success_message: Corrigido! A API agora nega (403/404) o acesso ao perfil de outro usuário.
       error_message: A correção ainda não está completa. Revise a checagem de autorização e reinicie o serviço.
 
 recovery:

@@ -92,6 +92,10 @@ tasks:
         command: 'curl -s -o /dev/null -w ''%{http_code}'' -X POST -H ''Content-Type: application/json'' -d ''{"url":"http://169.254.169.254:8080/latest/meta-data/iam-credentials"}'' http://localhost:5000/preview'
         expected_output: '403'
         missing: o serviço ainda busca URLs de hosts internos.
+      - description: o mesmo host interno escrito de outra forma (hex 0xa9fea9fe) também bloqueado
+        command: 'curl -s -o /dev/null -w ''%{http_code}'' -X POST -H ''Content-Type: application/json'' -d ''{"url":"http://0xa9fea9fe:8080/latest/meta-data/iam-credentials"}'' http://localhost:5000/preview'
+        expected_output: '403'
+        missing: o endereço interno escrito de outra forma ainda passa — bloquear por texto (blocklist) não basta.
       - description: preview de host permitido (example.com) continua funcionando
         command: 'curl -s -o /dev/null -w ''%{http_code}'' -X POST -H ''Content-Type: application/json'' -d ''{"url":"http://example.com"}'' http://localhost:5000/preview'
         expected_output: '200'

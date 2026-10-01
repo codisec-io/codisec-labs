@@ -103,4 +103,4 @@ tasks:
       error_message: Confira se seguiu todos os passos na ordem, incluindo remover o teste2 antes de subir o teste3.
 
 recovery:
-  reset_command: "docker rm -f teste1 teste2 teste3 2>/dev/null; docker volume rm dados-persistentes 2>/dev/null; true"
+  reset_command: "docker rm -f teste1 teste2 teste3 >/dev/null 2>&1; docker volume rm dados-persistentes >/dev/null 2>&1; docker rmi -f meu-app:1.0 >/dev/null 2>&1; rm -rf /app/evidencias && mkdir -p /app/evidencias"

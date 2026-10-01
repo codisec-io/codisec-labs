@@ -81,25 +81,25 @@ tasks:
       e específica pra o que o eval() está tentando fazer.
     steps:
       - "Edite `/app/repo/calc.py` com `nano /app/repo/calc.py` (salve com Ctrl+O e Enter, saia com Ctrl+X)."
-      - "Troque `resultado = eval(expressao)` por uma solução segura: `import ast; resultado = ast.literal_eval(expressao)` (só avalia literais, não código arbitrário) — ou, se for aritmética, use uma biblioteca de parsing de expressão matemática."
+      - "Troque o `eval` por uma avaliação que aceite SÓ números e operadores aritméticos (+ - * / e parênteses) e recuse todo o resto com erro. A calculadora precisa continuar fazendo contas como `2+3`."
       - "Rode `semgrep --config=auto .` novamente."
     hints:
-    - '`eval()` executa qualquer código Python contido na string. Quase sempre há uma função mais específica para o que se quer — por exemplo, só interpretar valores literais.'
-    - Em /app/repo/calc.py, a função `calcular` usa `eval`. O módulo `ast` da biblioteca padrão tem uma função que avalia apenas literais (números, strings, listas…), sem executar código.
-    - 'Use `ast.literal_eval(expressao)` (com `import ast`). Note que ela não faz contas como `2+3`: para aritmética de verdade seria preciso um parser de expressões — e esse é o trade-off que vale discutir.'
+    - '`eval()` executa qualquer código Python contido na string. O caminho seguro é interpretar a expressão você mesmo e aceitar só o que uma calculadora precisa — números e operadores —, recusando todo o resto.'
+    - 'O módulo `ast` da biblioteca padrão transforma a string numa árvore (`ast.parse(expressao, mode="eval")`) sem executá-la. Percorra os nós e só aceite `ast.Constant` numérico, `ast.BinOp` com operadores aritméticos e `ast.UnaryOp`. Atenção: `ast.literal_eval` é seguro mas NÃO faz contas (`2+3` dá erro).'
+    - 'Esqueleto: uma função recursiva `_avaliar(no)` que, para `ast.Expression` avalia o corpo; para `ast.Constant` numérico devolve o valor; para `ast.BinOp` aplica `operator.add/sub/mul/truediv` conforme `type(no.op)`; e para qualquer outro nó faz `raise ValueError(...)`. `calcular` vira `return _avaliar(ast.parse(expressao, mode="eval"))`.'
     validation:
       checks:
-      - description: código arbitrário não é mais executado por calcular()
-        command: "cd /app/repo && rm -f /tmp/codisec-pwned && python3 -c 'from calc import calcular\ntry:\n    calcular(\"__import__(\\\"os\\\").system(\\\"touch /tmp/codisec-pwned\\\")\")\nexcept Exception:\n    pass' ; test ! -e /tmp/codisec-pwned"
-        missing: calcular() ainda executa código Python vindo da string.
-      - description: calcular() continua avaliando literais ("42" → 42)
-        command: cd /app/repo && python3 -c 'from calc import calcular; raise SystemExit(calcular("42") != 42)'
-        missing: calcular() quebrou para entradas simples.
+      - description: aritmética continua funcionando ("2+3" → 5, "(10-4)*7" → 42)
+        command: cd /app/repo && python3 -c 'from calc import calcular; raise SystemExit(not (calcular("2+3") == 5 and calcular("(10-4)*7") == 42))'
+        missing: calcular() deixou de fazer contas — a correção não pode quebrar a calculadora.
+      - description: entrada maliciosa é rejeitada (levanta erro) e não executa
+        command: "cd /app/repo && rm -f /tmp/codisec-pwned && python3 -c 'from calc import calcular\ntry:\n    calcular(\"__import__(\\\"os\\\").system(\\\"touch /tmp/codisec-pwned\\\")\")\nexcept Exception:\n    raise SystemExit(0)\nraise SystemExit(1)' && test ! -e /tmp/codisec-pwned"
+        missing: calcular() ainda aceita (ou executa) código Python vindo da string, em vez de recusar.
       - description: semgrep sem achados de eval
         command: cd /app/repo && semgrep --config=auto --json --quiet . 2>/dev/null | python3 -c 'import json,sys; r=json.load(sys.stdin)["results"]; print(sum(1 for x in r if "eval" in x["check_id"].lower()))'
         expected_output: '0'
         missing: o semgrep ainda aponta o uso de eval().
-      success_message: Uso perigoso de eval() corrigido.
+      success_message: Uso perigoso de eval() corrigido — a calculadora continua fazendo contas.
       error_message: A correção do eval() ainda não está completa.
 
 recovery:
