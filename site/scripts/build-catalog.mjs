@@ -133,11 +133,15 @@ function main() {
   // publicado: false (lab em revisão) fica fora do catálogo e do site —
   // e um labs/<id>.json de um build anterior é apagado, pra não sobrar
   // publicado por engano em public/.
-  const hidden = results.map((r) => r.data).filter((l) => l.publicado === false).map((l) => l.id).sort();
+  // CODISEC_INCLUIR_NAO_PUBLICADOS=1 inclui todos — só para revisão
+  // local; nenhum workflow define a variável (ver test-publicado.mjs).
+  const incluirNaoPublicados = process.env.CODISEC_INCLUIR_NAO_PUBLICADOS === '1';
+  const isHidden = (l) => l.publicado === false && !incluirNaoPublicados;
+  const hidden = results.map((r) => r.data).filter(isHidden).map((l) => l.id).sort();
   for (const id of hidden) rmSync(join(LABS_JSON_DIR, `${id}.json`), { force: true });
   const labs = results
     .map((r) => r.data)
-    .filter((l) => l.publicado !== false)
+    .filter((l) => !isHidden(l))
     .sort((a, b) => a.id.localeCompare(b.id));
 
   mkdirSync(PUBLIC_DIR, { recursive: true });
@@ -166,6 +170,9 @@ function main() {
   }
 
   console.log(`✅ Catálogo gerado: ${labs.length} labs.`);
+  if (incluirNaoPublicados) {
+    console.log('   ⚠️  CODISEC_INCLUIR_NAO_PUBLICADOS=1: labs com publicado: false INCLUÍDOS (só para revisão local).');
+  }
   if (hidden.length > 0) {
     console.log(`   ⏸️  ${hidden.length} lab(s) com publicado: false (fora do catálogo e do site): ${hidden.join(', ')}`);
   }

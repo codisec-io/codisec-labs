@@ -3,6 +3,7 @@
 // /labs/<id>/ nem links nas listagens (/labs/ e a home). Os demais labs
 // precisam aparecer em todos. Rode depois de `npm run build`.
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -10,6 +11,23 @@ import { fileURLToPath } from 'node:url';
 import { load as loadYaml } from 'js-yaml';
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+// O teste precisa refletir o build PADRÃO: com a variável de revisão
+// local ligada, ele não prova nada.
+test('rodando sem CODISEC_INCLUIR_NAO_PUBLICADOS', () => {
+  assert.notEqual(process.env.CODISEC_INCLUIR_NAO_PUBLICADOS, '1',
+    'desligue CODISEC_INCLUIR_NAO_PUBLICADOS antes de rodar este teste');
+});
+
+// Regera o catálogo sem a variável (mesmo que o build anterior tenha
+// sido local, com ela) — os checks de catalog.json/public abaixo valem
+// para o comportamento padrão.
+{
+  const env = { ...process.env };
+  delete env.CODISEC_INCLUIR_NAO_PUBLICADOS;
+  const r = spawnSync(process.execPath, [join(SITE, 'scripts', 'build-catalog.mjs')], { env, encoding: 'utf-8' });
+  if (r.status !== 0) throw new Error(`build-catalog falhou: ${r.stdout}${r.stderr}`);
+}
 const LABS = join(SITE, '..', 'labs');
 const catalog = JSON.parse(readFileSync(join(SITE, 'public', 'catalog.json'), 'utf-8'));
 const catalogIds = catalog.labs.map((l) => l.id);
