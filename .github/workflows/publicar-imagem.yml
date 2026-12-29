@@ -1,0 +1,48 @@
+name: Publicar imagem de lab
+
+# Rodado à mão: builda a camada comum (lab-base) e a imagem de UM lab, para
+# amd64 e arm64, e publica no GHCR com o commit como tag.
+# Rode na branch lancamento-*, ANTES do merge: merge na main já publica o site.
+# No fim, mostra a linha "image:" com o digest, pra colar no lab.yaml.
+# Não mexe na tag :latest de propósito: o site no ar continua usando a
+# imagem antiga até o lab.yaml com o digest novo ser publicado.
+on:
+  workflow_dispatch:
+    inputs:
+      lab:
+        description: "Id do lab (nome da pasta em labs/)"
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/lancamento-')
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build e push
+        env:
+          LAB: ${{ inputs.lab }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$LAB" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { echo "id inválido"; exit 1; }
+          nome=$(grep -m1 -E '^image:' "labs/$LAB/lab.yaml" | sed -E 's/^image:[[:space:]]*//; s/[@:].*$//')
+          [[ "$nome" == ghcr.io/codisec-io/lab-* ]] || { echo "imagem fora da organização: $nome"; exit 1; }
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker run --privileged --rm tonistiigi/binfmt --install arm64
+          docker buildx create --use
+          reg=ghcr.io/codisec-io
+          comum=(--platform linux/amd64,linux/arm64 --provenance=false --push)
+          docker buildx build "${comum[@]}" -f lab-base/Dockerfile --target layer -t "$reg/lab-base-layer:$GITHUB_SHA" .
+          docker buildx build "${comum[@]}" -f lab-base/Dockerfile --target debian -t "$reg/lab-base-debian:$GITHUB_SHA" .
+          docker buildx build "${comum[@]}" \
+            --build-context "$reg/lab-base-layer:latest=docker-image://$reg/lab-base-layer:$GITHUB_SHA" \
+            --build-context "$reg/lab-base-debian:latest=docker-image://$reg/lab-base-debian:$GITHUB_SHA" \
+            --metadata-file /tmp/meta.json -t "$nome:$GITHUB_SHA" "labs/$LAB/image"
+          digest="$nome@$(jq -r '."containerimage.digest"' /tmp/meta.json)"
+          printf 'Cole em `labs/%s/lab.yaml`:\n\n```yaml\nimage: %s\n```\n' "$LAB" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          echo "image: $digest"

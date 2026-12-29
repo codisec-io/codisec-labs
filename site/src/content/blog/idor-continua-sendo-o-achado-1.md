@@ -66,9 +66,8 @@ público.
 
 ## Bota a mão na massa
 
-Escrevemos um lab prático em cima exatamente desse cenário: uma API Flask
-com IDOR real, onde você primeiro confirma a exploração (acessa dados de
-outro usuário só trocando o ID) e depois aplica a correção você mesmo,
-direto no código, dentro de um container local.
+Temos um lab prático em cima exatamente desse cenário: uma API Flask com
+IDOR real, onde você confirma a exploração e depois corrige o código num
+container local. Ele está em revisão e volta ao catálogo em breve.
 
-→ [Lab: IDOR em API REST — Acesso Indevido a Dados de Terceiros](/labs/appsec-idor-api)
+→ [Enquanto isso, veja os labs disponíveis](/labs)

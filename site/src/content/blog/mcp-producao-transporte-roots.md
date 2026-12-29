@@ -17,7 +17,7 @@ Escolher StreamableHTTP pra escalar horizontalmente atrás de um load balancer �
 
 **Roots: o limite de filesystem que o server deveria ter desde o primeiro dia**
 
-Roots existem pra resolver um problema já conhecido de quem mexeu com upload de arquivo ou path traversal: sem um limite explícito, "acesso a arquivo" vira "acesso a qualquer arquivo que o processo consiga ler". Definir roots é a versão MCP de uma allowlist de diretório — a mesma lógica de defesa que já vimos [no lab de SSRF](/labs/appsec-ssrf-basics) (nunca confiar no que vem de fora sem checar contra uma lista explícita antes).
+Roots existem pra resolver um problema já conhecido de quem mexeu com upload de arquivo ou path traversal: sem um limite explícito, "acesso a arquivo" vira "acesso a qualquer arquivo que o processo consiga ler". Definir roots é a versão MCP de uma allowlist de diretório — a mesma lógica de defesa usada contra SSRF (nunca confiar no que vem de fora sem checar contra uma lista explícita antes).
 
 **Sampling também tem leitura de segurança:** ele permite que o *server* peça pro *cliente* rodar uma chamada de modelo — inverte o fluxo normal. Um server malicioso ou comprometido pode tentar abusar dessa via. Vale tratar isso com o mesmo ceticismo que qualquer callback externo.
 

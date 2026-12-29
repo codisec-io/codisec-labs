@@ -13,10 +13,10 @@ const recentPosts = allPosts
 
 const allLabs = await getPublishedLabs();
 const featuredIds = [
-  'appsec-idor-api',
-  'appsec-ssrf-basics',
-  'devsecops-iac-terraform-tfsec',
   'devops-docker-fundamentos',
+  'devsecops-secrets-detection',
+  'devsecops-sast-semgrep',
+  'devops-ansible-fundamentos',
 ];
 const featuredLabs = featuredIds
   .map((id) => allLabs.find((lab) => lab.data.id === id))
@@ -98,17 +98,17 @@ const featuredLabs = featuredIds
 
           <div class="install-block">
             <span class="os-label">Linux</span>
-            <code>curl -sSL labs.codisec.com.br/install.sh | bash</code>
+            <code>curl -fsSL https://labs.codisec.com.br/install.sh | bash</code>
           </div>
 
           <div class="install-block">
             <span class="os-label">macOS</span>
-            <code>curl -sSL labs.codisec.com.br/install.sh | bash</code>
+            <code>curl -fsSL https://labs.codisec.com.br/install.sh | bash</code>
           </div>
 
           <div class="install-block">
             <span class="os-label">Windows (PowerShell)</span>
-            <code>iwr labs.codisec.com.br/install.ps1 -useb | iex</code>
+            <code>iwr https://labs.codisec.com.br/install.ps1 -useb | iex</code>
           </div>
         </div>
         <div class="pipeline-col">
@@ -124,7 +124,7 @@ const featuredLabs = featuredIds
           <p>O ambiente sobe no seu próprio Docker — nada passa pelo nosso servidor.</p>
           <div class="install-block">
             <span class="os-label" aria-hidden="true">&nbsp;</span>
-            <code>codisec lab start appsec-idor-api</code>
+            <code>codisec lab start devops-docker-fundamentos</code>
           </div>
         </div>
       </div>

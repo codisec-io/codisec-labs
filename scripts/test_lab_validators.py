@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import json
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -167,7 +168,7 @@ def _run_lab(lab_id: str) -> LabResult:
         run.append("--privileged")
     for cap in lab.get("required_capabilities") or []:
         run += ["--cap-add", cap]
-    code, out = sh(run + [lab["image"]])
+    code, out = sh(run + [re.sub(r"@sha256:.*", ":latest", lab["image"])])
     if code != 0:
         res.error = f"docker run falhou: {out.strip()}"
         return res

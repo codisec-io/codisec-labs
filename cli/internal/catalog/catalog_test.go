@@ -58,3 +58,39 @@ func TestProductionBaseURLIsFixed(t *testing.T) {
 		t.Fatalf("NewClient() não deveria apontar para outro lugar que não labs.codisec.com.br, veio %q", c.BaseURL)
 	}
 }
+
+func TestFetchLabSoAceitaImagemDaCodisec(t *testing.T) {
+	casos := []struct {
+		nome, id, corpo string
+		ok              bool
+	}{
+		{"imagem da org", "lab-a", `{"id":"lab-a","image":"ghcr.io/codisec-io/lab-a:latest"}`, true},
+		{"imagem de fora", "lab-a", `{"id":"lab-a","image":"docker.io/outro/lab-a:latest"}`, false},
+		{"org parecida", "lab-a", `{"id":"lab-a","image":"ghcr.io/codisec-io-x/lab-a:latest"}`, false},
+		{"outro lab", "lab-a", `{"id":"lab-b","image":"ghcr.io/codisec-io/lab-b:latest"}`, false},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(c.corpo))
+			}))
+			defer srv.Close()
+			_, err := (&Client{BaseURL: srv.URL, HTTPClient: srv.Client()}).FetchLab(context.Background(), c.id)
+			if (err == nil) != c.ok {
+				t.Fatalf("ok esperado=%v, erro=%v", c.ok, err)
+			}
+		})
+	}
+}
+
+func TestFetchLabRecusaIDInvalidoSemUsarARede(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("não deveria ter feito requisição")
+	}))
+	defer srv.Close()
+	for _, id := range []string{"../catalog", "a/b", "a?x=1", "A", "", "-a"} {
+		if _, err := (&Client{BaseURL: srv.URL, HTTPClient: srv.Client()}).FetchLab(context.Background(), id); err == nil {
+			t.Errorf("id %q deveria ser recusado", id)
+		}
+	}
+}

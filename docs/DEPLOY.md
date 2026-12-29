@@ -32,13 +32,11 @@ O domínio `codisec.com.br` já está no Cloudflare.
 4. Todo push em `main` que toque `site/**` ou `labs/**` dispara um novo
    deploy automaticamente.
 
-**Alternativa com GitHub Actions:** `.github/workflows/deploy-site.yml`
-já existe pronto, fazendo o mesmo build e publicando via
-`cloudflare/pages-action`. Usar essa opção em vez da integração nativa
-do painel dá mais controle/log, mas exige configurar dois secrets no
-repositório: `CLOUDFLARE_API_TOKEN` (token com permissão de Pages:Edit)
-e `CLOUDFLARE_ACCOUNT_ID`. Escolha uma das duas — não configure as duas
-ao mesmo tempo (deploy duplicado).
+**Sem deploy pelo GitHub Actions:** quem publica é só a integração da
+Cloudflare. O antigo `deploy-site.yml` foi removido: duplicava o deploy e
+exigia guardar um token da Cloudflare no GitHub. Se os secrets
+`CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` existirem no repositório,
+apague-os e revogue o token. `test-site.yml` só confere o build em PRs.
 
 ### Redirect de `labs.codisec.com.br`
 
@@ -93,18 +91,18 @@ que imprime o aviso de atualização e sai com 1 — nunca aprova um passo
 por engano (ver `site/scripts/legacy-compat.mjs` e `npm run
 test:compat`). Mesmo assim, publique nesta ordem:
 
-1. **Imagens com tag versionada** (ex.: `ghcr.io/codisec-io/lab-flask-idor:2026.10.1`),
-   multi-arquitetura (`linux/amd64,linux/arm64`), incluindo
+1. **Imagens**, pelo workflow `publicar-imagem.yml` rodado na branch
+   `lancamento-*` (tag = commit; ele devolve o digest), multi-arquitetura (`linux/amd64,linux/arm64`), incluindo
    `lab-base-layer` e `lab-base-debian`. **Não** sobrescreva `:latest`
    ainda: quem tem a CLI antiga continua usando as imagens antigas.
 2. **CLI nova** (tag `v*.*.*` → GitHub Releases).
-3. **Site/catálogo** com os `lab.yaml` apontando para as tags
-   versionadas; só então mova `:latest` para as imagens novas.
+3. **Site/catálogo**: `lab.yaml` com os digests, e só então o merge na
+   `main` (a Cloudflare publica na hora). Depois disso, se quiser, mova `:latest` para as imagens novas.
 
 ## 3. Checklist pós-deploy
 
 - [ ] `https://codisec.com.br` abre com HTTPS válido
-- [ ] `https://codisec.com.br/catalog.json` retorna os 11 labs
+- [ ] `https://codisec.com.br/catalog.json` retorna os 7 labs publicados
 - [ ] `https://codisec.com.br/labs/<id>` abre pra qualquer lab do catálogo
 - [ ] `curl -sSL https://codisec.com.br/install.sh | bash` instala a CLI
       numa máquina limpa e `codisec lab list` funciona

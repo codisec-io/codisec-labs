@@ -62,3 +62,21 @@ for (const lab of labs) {
     if (hidden) assert.ok(!home.includes(`/labs/${lab.id}`), 'link na home');
   });
 }
+
+// Um lab que sai do catálogo não pode deixar link nem comando órfão em
+// nenhuma página (home, blog, terminal do hero).
+test('nenhuma página aponta para um lab não publicado', () => {
+  const dist = join(SITE, 'dist');
+  const catalogo = JSON.parse(readFileSync(join(dist, 'catalog.json'), 'utf-8'));
+  const publicados = new Set(catalogo.labs.map((l) => l.id));
+  const orfaos = [];
+  for (const f of readdirSync(dist, { recursive: true })) {
+    if (!/\.(html|js)$/.test(f)) continue;
+    const texto = readFileSync(join(dist, f), 'utf-8');
+    for (const m of texto.matchAll(/href="\/labs\/([a-z0-9-]+)|codisec lab start ([a-z0-9-]+)/g)) {
+      const id = m[1] ?? m[2];
+      if (!publicados.has(id)) orfaos.push(`${f}: ${m[0]}`);
+    }
+  }
+  assert.deepEqual(orfaos, []);
+});

@@ -1,8 +1,8 @@
 ---
 // Digitação do terminal do hero. Mostra o comando real do lab
-// appsec-idor-api (codisec lab start appsec-idor-api) e a saída que ele
+// devops-docker-fundamentos (codisec lab start devops-docker-fundamentos) e a saída que ele
 // produz ao baixar a imagem publicada em
-// ghcr.io/codisec-io/lab-flask-idor (ver image_published em catalog.json).
+// ghcr.io/codisec-io/lab-docker-fundamentos (ver image_published em catalog.json).
 //
 // Efeito de máquina de escrever: linhas de comando (o que "alguém"
 // digita) aparecem caractere a caractere com jitter; linhas de saída
@@ -24,13 +24,13 @@
     | { type: 'blank' };
 
   const sequence: Segment[] = [
-    { type: 'command', text: 'codisec lab start appsec-idor-api' },
-    { type: 'output', style: 'dim', text: 'Baixando ghcr.io/codisec-io/lab-flask-idor:latest...' },
-    { type: 'output', style: 'dim', text: 'Subindo container local...' },
+    { type: 'command', text: 'codisec lab start devops-docker-fundamentos' },
+    { type: 'output', style: 'dim', text: 'Baixando ghcr.io/codisec-io/lab-docker-fundamentos:latest...' },
+    { type: 'output', style: 'dim', text: 'Subindo em modo privilegiado...' },
     { type: 'output', style: 'ok', text: '✓ Lab pronto. Terminal conectado.' },
     { type: 'blank' },
-    { type: 'command', text: 'curl localhost:5000/api/users/2/profile' },
-    { type: 'output', style: 'dim', text: '{"email":"user2@ex.com","ssn_last4":"4821"}' },
+    { type: 'command', text: 'codisec lab validate devops-docker-fundamentos build' },
+    { type: 'output', style: 'ok', text: '✓ Imagem construída com sucesso!' },
   ];
 
   const CHAR_DELAY_MIN = 20;

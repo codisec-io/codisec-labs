@@ -1,0 +1,4 @@
+Contact: mailto:labs@codisec.com.br
+Expires: 2027-12-01T00:00:00Z
+Preferred-Languages: pt, es, en
+Canonical: https://labs.codisec.com.br/.well-known/security.txt

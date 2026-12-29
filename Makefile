@@ -56,7 +56,7 @@ base:
 ## labs: rebuilda as imagens dos labs (depois de `make base`), com a tag do lab.yaml
 labs: base
 	@for lab in $(LABS_DEBIAN) $(LABS_DIND); do \
-	  img=$$(sed -n 's/^image: *//p' labs/$$lab/lab.yaml); \
+	  img=$$(sed -n 's/^image: *//p' labs/$$lab/lab.yaml | sed 's/@sha256:.*/:latest/'); \
 	  echo "==> $$lab ($$img)"; \
 	  docker build -t "$$img" labs/$$lab/image || exit 1; \
 	done
