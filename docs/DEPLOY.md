@@ -32,13 +32,11 @@ O domínio `codisec.com.br` já está no Cloudflare.
 4. Todo push em `main` que toque `site/**` ou `labs/**` dispara um novo
    deploy automaticamente.
 
-**Alternativa com GitHub Actions:** `.github/workflows/deploy-site.yml`
-já existe pronto, fazendo o mesmo build e publicando via
-`cloudflare/pages-action`. Usar essa opção em vez da integração nativa
-do painel dá mais controle/log, mas exige configurar dois secrets no
-repositório: `CLOUDFLARE_API_TOKEN` (token com permissão de Pages:Edit)
-e `CLOUDFLARE_ACCOUNT_ID`. Escolha uma das duas — não configure as duas
-ao mesmo tempo (deploy duplicado).
+**Sem deploy pelo GitHub Actions:** quem publica é só a integração da
+Cloudflare. O antigo `deploy-site.yml` foi removido: duplicava o deploy e
+exigia guardar um token da Cloudflare no GitHub. Se os secrets
+`CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` existirem no repositório,
+apague-os e revogue o token. `ci-site.yml` só confere o build em PRs.
 
 ### Redirect de `labs.codisec.com.br`
 

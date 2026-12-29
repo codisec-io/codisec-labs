@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /site
+    schedule: { interval: weekly }
+    groups: { site: { patterns: ["*"] } }
+  - package-ecosystem: gomod
+    directory: /cli
+    schedule: { interval: weekly }
+    groups: { cli: { patterns: ["*"] } }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups: { actions: { patterns: ["*"] } }

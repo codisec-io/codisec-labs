@@ -46,7 +46,7 @@ próximo passo — Fase 2 do `docs/CHECKLIST.md`.
 | `.github/workflows/validate-labs.yml` | Valida todo `lab.yaml` automaticamente a cada push/PR tocando `labs/**`. |
 | `.github/workflows/ci-cli.yml` | `go vet`/`build`/`test` (com testes de integração reais contra Docker) a cada push/PR tocando `cli/**`. |
 | `.github/workflows/release-cli.yml` | Builda e publica a CLI em GitHub Releases numa tag `v*.*.*`. |
-| `.github/workflows/deploy-site.yml` | Builda o catálogo + o site e publica no Cloudflare Pages a cada push em `main`. |
+| `.github/workflows/ci-site.yml` | Confere em PRs que o catálogo e o site buildam. Quem publica é a Cloudflare. |
 | `.github/ISSUE_TEMPLATE/` | Templates de Feature Request e Bug pra quem quiser sugerir algo. |
 
 ## Código legado (não usar em produção)
