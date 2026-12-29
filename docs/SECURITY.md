@@ -50,9 +50,9 @@ Mitigações:
 
 - A CLI recusa qualquer imagem fora de `ghcr.io/codisec-io/`, mesmo que o
   catálogo publicado seja alterado (`internal/catalog`).
-- **Limite atual:** as imagens são publicadas à mão e usam a tag
-  `:latest`, que é mutável. O próximo passo é publicar por workflow e
-  fixar cada lab por digest (`@sha256:...`).
+- **Limite atual:** as imagens ainda usam a tag `:latest`, que é mutável.
+  `.github/workflows/publicar-imagem.yml` publica e devolve o digest: fixe
+  cada lab por ele (`image: ...@sha256:...`) ao republicar.
 - Nunca uma imagem de terceiro é referenciada sem revisão de um
   mantenedor (ver processo em `CONTRIBUTING.md`, que já não aceita PR
   externo tocando `labs/` justamente por isso).

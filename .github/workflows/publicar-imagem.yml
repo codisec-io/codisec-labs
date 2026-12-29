@@ -1,0 +1,39 @@
+name: Publicar imagem de lab
+
+# Rodado à mão: builda a imagem de UM lab e publica no GHCR.
+# No fim, mostra a linha "image:" com o digest, pra colar no lab.yaml.
+# Digest não muda nunca: quem roda o lab recebe exatamente esta imagem,
+# e trocar o digest força a CLI a baixar a versão nova.
+on:
+  workflow_dispatch:
+    inputs:
+      lab:
+        description: "Id do lab (nome da pasta em labs/)"
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build e push
+        env:
+          LAB: ${{ inputs.lab }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$LAB" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { echo "id inválido"; exit 1; }
+          nome=$(grep -m1 -E '^image:' "labs/$LAB/lab.yaml" | sed -E 's/^image:[[:space:]]*//; s/[@:].*$//')
+          [[ "$nome" == ghcr.io/codisec-io/lab-* ]] || { echo "imagem fora da organização: $nome"; exit 1; }
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -t "$nome:$GITHUB_SHA" -t "$nome:latest" "labs/$LAB/image"
+          docker push "$nome:$GITHUB_SHA"
+          docker push "$nome:latest"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$nome:$GITHUB_SHA")
+          printf 'Cole em `labs/%s/lab.yaml`:\n\n```yaml\nimage: %s\n```\n' "$LAB" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          echo "image: $digest"
