@@ -26,8 +26,19 @@ ENV LANG=pt_BR.UTF-8 \
 
 RUN apk add --no-cache git
 
-# Instala o act via script oficial
-RUN wget -qO- https://raw.githubusercontent.com/nektos/act/master/install.sh | bash -s -- -b /usr/local/bin
+# Instala o act em versão fixa e confere o sha256 (do checksums.txt da
+# release). Ao atualizar, troque a versão e os dois hashes, e rode a suíte.
+ARG TARGETARCH=amd64
+RUN set -e; \
+    case "$TARGETARCH" in \
+      amd64) arq=x86_64; sha=244abf6b011257ae959be907d618a8243863991020190c9107e151b545e32cdd ;; \
+      arm64) arq=arm64; sha=e7544abd0d74a06fd63a158a45c0f935c54a3f8759bf4c615034b1eb66d3a950 ;; \
+      *) echo "arquitetura não suportada: $TARGETARCH"; exit 1 ;; \
+    esac; \
+    wget -qO /tmp/act.tar.gz "https://github.com/nektos/act/releases/download/v0.2.99/act_Linux_${arq}.tar.gz"; \
+    echo "$sha  /tmp/act.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/act.tar.gz -C /usr/local/bin act; \
+    rm /tmp/act.tar.gz; act --version
 
 WORKDIR /app
 
