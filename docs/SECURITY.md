@@ -17,7 +17,7 @@
 
 ## 1. Integridade do binário da CLI
 
-Um usuário roda `curl -sSL https://codisec.com.br/install.sh | bash` (ou
+Um usuário roda `curl -sSL https://labs.codisec.com.br/install.sh | bash` (ou
 `install.ps1` no Windows) e isso baixa e executa um binário nosso
 localmente. Se esse binário for adulterado em trânsito ou na origem, é
 execução de código arbitrário na máquina do usuário.
@@ -33,7 +33,8 @@ Mitigações em vigor:
   não só uma recomendação de doc.
 - Os binários são assinados com `cosign` em modo *keyless* (via OIDC do
   GitHub Actions) — não existe chave privada armazenada como secret que,
-  se vazada, permitiria assinar um binário malicioso.
+  se vazada, permitiria assinar um binário malicioso. **Limite atual:**
+  os instaladores conferem só o checksum, não a assinatura.
 - Os instaladores resolvem a versão sempre pela API oficial de releases
   do GitHub (`api.github.com/repos/codisec-io/codisec-labs/releases/latest`)
   — nunca aceitam uma URL de download alternativa via flag ou variável
@@ -41,14 +42,18 @@ Mitigações em vigor:
 
 ## 2. Integridade das imagens Docker dos labs
 
-Cada `lab.yaml` referencia uma imagem (`ghcr.io/codisec/lab-*`) que a
+Cada `lab.yaml` referencia uma imagem (`ghcr.io/codisec-io/lab-*`) que a
 CLI baixa e roda localmente. Uma imagem maliciosa referenciada ali
 rodaria no Docker do usuário.
 
 Mitigações:
 
-- Só o CI da própria organização publica em `ghcr.io/codisec/lab-*` —
-  nunca uma imagem de terceiro é referenciada sem revisão de um
+- A CLI recusa qualquer imagem fora de `ghcr.io/codisec-io/`, mesmo que o
+  catálogo publicado seja alterado (`internal/catalog`).
+- **Limite atual:** as imagens ainda usam a tag `:latest`, que é mutável.
+  `.github/workflows/publicar-imagem.yml` publica e devolve o digest: fixe
+  cada lab por ele (`image: ...@sha256:...`) ao republicar.
+- Nunca uma imagem de terceiro é referenciada sem revisão de um
   mantenedor (ver processo em `CONTRIBUTING.md`, que já não aceita PR
   externo tocando `labs/` justamente por isso).
 - `catalog.json`/`labs/<id>.json` (o que a CLI de fato lê) são **gerados
@@ -56,7 +61,7 @@ Mitigações:
   `lab.yaml` — nunca editados à mão, nunca aceitam input de fora do
   repositório.
 - A CLI (`internal/catalog.Client`) tem a origem do catálogo **fixa em
-  código** (`https://codisec.com.br`) — não existe flag nem variável de
+  código** (`https://labs.codisec.com.br`) — não existe flag nem variável de
   ambiente documentada pra trocar isso. Isso é deliberado: uma flag
   `--catalog-url` seria uma forma fácil de induzir alguém a rodar
   `codisec lab start` apontando pra um catálogo malicioso. (O campo

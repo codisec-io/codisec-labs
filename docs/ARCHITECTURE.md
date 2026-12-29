@@ -56,7 +56,7 @@ mantenedor
 │                                (valida todo lab.yaml contra     │
 │                                 labs/schema.json)               │
 │                                                                │
-│  push em site/**, labs/**  → deploy-site.yml                   │
+│  push em site/**, labs/**  → deploy pela Cloudflare            │
 │                                (gera catalog.json via            │
 │                                 site/scripts/build-catalog.mjs,   │
 │                                 builda o Astro, publica no        │

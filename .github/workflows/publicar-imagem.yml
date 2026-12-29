@@ -1,0 +1,78 @@
+name: Publicar imagem de lab
+
+# Rodado à mão: builda a camada comum (lab-base) e a imagem de UM lab, em
+# runners nativos amd64 e arm64 (sem emulação e sem container com acesso
+# total ao runner), e publica no GHCR com o commit como tag.
+# Rode na branch lancamento-*, ANTES do merge: merge na main já publica o site.
+# No fim, mostra a linha "image:" com o digest, pra colar no lab.yaml.
+# Não mexe na tag :latest de propósito: o site no ar continua usando a
+# imagem antiga até o lab.yaml com o digest novo ser publicado.
+on:
+  workflow_dispatch:
+    inputs:
+      lab:
+        description: "Id do lab (nome da pasta em labs/)"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  LAB: ${{ inputs.lab }}
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/lancamento-')
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build e push
+        env:
+          ARCH: ${{ matrix.arch }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$LAB" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { echo "id inválido"; exit 1; }
+          nome=$(grep -m1 -E '^image:' "labs/$LAB/lab.yaml" | sed -E 's/^image:[[:space:]]*//; s/[@:].*$//')
+          [[ "$nome" == ghcr.io/codisec-io/lab-* ]] || { echo "imagem fora da organização: $nome"; exit 1; }
+          # A base fica só neste runner: o FROM do lab usa a imagem local.
+          docker build -f lab-base/Dockerfile --target layer -t ghcr.io/codisec-io/lab-base-layer:latest .
+          docker build -f lab-base/Dockerfile --target debian -t ghcr.io/codisec-io/lab-base-debian:latest .
+          docker build --provenance=false -t "$nome:$GITHUB_SHA-$ARCH" "labs/$LAB/image"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$nome:$GITHUB_SHA-$ARCH"
+
+  juntar:
+    needs: build
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Juntar as duas arquiteturas e mostrar o digest
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          nome=$(grep -m1 -E '^image:' "labs/$LAB/lab.yaml" | sed -E 's/^image:[[:space:]]*//; s/[@:].*$//')
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$nome:$GITHUB_SHA" "$nome:$GITHUB_SHA-amd64" "$nome:$GITHUB_SHA-arm64"
+          digest=$(docker buildx imagetools inspect "$nome:$GITHUB_SHA" --format '{{.Manifest.Digest}}')
+          [[ "$digest" == sha256:* ]] || { echo "digest não encontrado"; exit 1; }
+          printf 'Cole em `labs/%s/lab.yaml`:\n\n```yaml\nimage: %s@%s\n```\n' "$LAB" "$nome" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          echo "image: $nome@$digest"

@@ -16,6 +16,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/codisec-io/codisec-labs/cli/internal/labspec"
@@ -23,6 +25,15 @@ import (
 
 // ProductionBaseURL é a única origem que a CLI de fato usa em produção.
 const ProductionBaseURL = "https://labs.codisec.com.br"
+
+// TrustedImagePrefix é o único lugar de onde a CLI aceita rodar imagem.
+// É a segunda barreira: mesmo que alguém consiga alterar o catálogo
+// publicado no site, não consegue apontar um lab (que pode ser
+// privilegiado) pra uma imagem de fora da organização.
+const TrustedImagePrefix = "ghcr.io/codisec-io/"
+
+// labID segue o mesmo formato de labs/schema.json.
+var labID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 type Client struct {
 	BaseURL    string
@@ -72,9 +83,18 @@ func (c *Client) FetchCatalog(ctx context.Context) (*labspec.Catalog, error) {
 
 // FetchLab busca o detalhe completo de um lab (/labs/<id>.json).
 func (c *Client) FetchLab(ctx context.Context, id string) (*labspec.Lab, error) {
+	if !labID.MatchString(id) {
+		return nil, fmt.Errorf("id de lab inválido: %q (use letras minúsculas, números e hífen)", id)
+	}
 	var lab labspec.Lab
 	if err := c.getJSON(ctx, "/labs/"+id+".json", &lab); err != nil {
 		return nil, fmt.Errorf("lab %q: %w", id, err)
+	}
+	if lab.ID != id {
+		return nil, fmt.Errorf("lab %q: o catálogo devolveu outro lab (%q)", id, lab.ID)
+	}
+	if !strings.HasPrefix(lab.Image, TrustedImagePrefix) {
+		return nil, fmt.Errorf("lab %q: imagem %q não é da Codisec (%s) — abortando", id, lab.Image, TrustedImagePrefix)
 	}
 	return &lab, nil
 }

@@ -9,5 +9,8 @@ import sitemap from '@astrojs/sitemap';
 export default defineConfig({
   site: 'https://labs.codisec.com.br',
   output: 'static',
-  integrations: [sitemap()]
+  integrations: [sitemap()],
+  // Nada de script embutido no HTML: permite CSP com script-src 'self'
+  // (ver public/_headers).
+  vite: { build: { assetsInlineLimit: 0 } }
 });
