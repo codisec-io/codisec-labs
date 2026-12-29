@@ -28,7 +28,9 @@ RUN apk add --no-cache git
 
 # Instala o act em versão fixa e confere o sha256 (do checksums.txt da
 # release). Ao atualizar, troque a versão e os dois hashes, e rode a suíte.
-ARG TARGETARCH=amd64
+# Sem valor padrão: um "=amd64" aqui venceria o valor real do BuildKit e a
+# imagem ARM sairia com o binário de Intel.
+ARG TARGETARCH
 RUN set -e; \
     case "$TARGETARCH" in \
       amd64) arq=x86_64; sha=244abf6b011257ae959be907d618a8243863991020190c9107e151b545e32cdd ;; \

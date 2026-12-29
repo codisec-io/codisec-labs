@@ -25,7 +25,9 @@ ENV LANG=pt_BR.UTF-8 \
 # release). Ao atualizar, troque a versão e os dois hashes, e rode a suíte.
 # ca-certificates garante que o wget via HTTPS funcione — a base Alpine do
 # docker:dind não vem com isso por padrão.
-ARG TARGETARCH=amd64
+# Sem valor padrão: um "=amd64" aqui venceria o valor real do BuildKit e a
+# imagem ARM sairia com o binário de Intel.
+ARG TARGETARCH
 RUN set -e; apk add --no-cache ca-certificates; \
     case "$TARGETARCH" in \
       amd64) arq=64bit; sha=c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 ;; \

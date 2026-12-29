@@ -13,13 +13,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Instala o gitleaks (binário estático, sem dependências)
 # TARGETARCH (amd64/arm64) vem do BuildKit; o release do gitleaks chama
 # amd64 de "x64".
-ARG TARGETARCH=amd64
+# Sem valor padrão: um "=amd64" aqui venceria o valor real do BuildKit e a
+# imagem ARM sairia com o binário de Intel.
+ARG TARGETARCH
 RUN arch=$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "$TARGETARCH") \
     && curl -fsSL -o /tmp/gitleaks.tar.gz \
         "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_${arch}.tar.gz" \
     && tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks \
     && chmod +x /usr/local/bin/gitleaks \
-    && rm /tmp/gitleaks.tar.gz
+    && rm /tmp/gitleaks.tar.gz \
+    && gitleaks version
 
 WORKDIR /app
 

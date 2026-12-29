@@ -21,10 +21,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # TARGETARCH (amd64/arm64) vem do BuildKit: baixa o binário da
 # arquitetura da imagem — num Mac com chip Apple o lab roda arm64 nativo.
-ARG TARGETARCH=amd64
+# Sem valor padrão: um "=amd64" aqui venceria o valor real do BuildKit e a
+# imagem ARM sairia com o binário de Intel.
+ARG TARGETARCH
 RUN curl -fsSL -o /usr/local/bin/tfsec \
         "https://github.com/aquasecurity/tfsec/releases/download/v1.28.13/tfsec-linux-${TARGETARCH}" \
-    && chmod +x /usr/local/bin/tfsec
+    && chmod +x /usr/local/bin/tfsec \
+    && tfsec --version
 
 WORKDIR /app
 
