@@ -20,7 +20,7 @@ story: |
   antes e a evidência de que a nova imagem não carrega mais essas falhas.
   Você vai reproduzir o scan, medir o tamanho do problema e reconstruir a
   imagem sobre uma base mantida.
-image: ghcr.io/codisec-io/lab-trivy-scan:latest
+image: ghcr.io/codisec-io/lab-trivy-scan@sha256:ac713d8af85e9cfd8a124383e1b3df29e9753e57764c57c808e8bc56fe86a600
 hostname: lab-trivy
 requires_privileged: true
 tags: [trivy, container-security, cve, supply-chain]

@@ -18,7 +18,7 @@ story: |
   nuvem. Sua tarefa é rodar o scanner, corrigir o que ele aponta no código
   e deixar o pull request pronto para aprovação — sem tocar em nenhuma
   conta de nuvem real.
-image: ghcr.io/codisec-io/lab-terraform-tfsec:latest
+image: ghcr.io/codisec-io/lab-terraform-tfsec@sha256:638f2c2d9123b0480bba06fc189fedd7815cf6c7f8806e5d1397a11f2f0320c8
 hostname: lab-tfsec
 tags: [terraform, iac, tfsec, aws, sast]
 maintainers:

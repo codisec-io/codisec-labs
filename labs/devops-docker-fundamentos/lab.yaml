@@ -21,7 +21,7 @@ story: |
   guardar os relatórios fora do container. Antes da migração, você vai
   provar na prática, num Docker isolado, os três conceitos de que ela
   depende: imagem, container e volume.
-image: ghcr.io/codisec-io/lab-docker-fundamentos:latest
+image: ghcr.io/codisec-io/lab-docker-fundamentos@sha256:dc73a93d7e16efa7919eee83f93081beb3604c087030ebf7ee9e77cb53bad6eb
 requires_privileged: true
 tags: [docker, fundamentos, containers]
 maintainers:

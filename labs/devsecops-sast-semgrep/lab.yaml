@@ -18,7 +18,7 @@ story: |
   achados de verdade — sem desligar regras e sem quebrar o que o código
   faz hoje. O painel depende da calculadora: depois da correção, contas
   como `2+3` precisam continuar dando o resultado certo.
-image: ghcr.io/codisec-io/lab-semgrep-python:latest
+image: ghcr.io/codisec-io/lab-semgrep-python@sha256:05ece28b29488ec3c7d31119290341b22a59a6b82dc912ea151f68a774cb14ba
 hostname: lab-semgrep
 tags: [sast, semgrep, sql-injection, code-review]
 maintainers:

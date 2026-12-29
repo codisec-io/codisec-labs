@@ -18,7 +18,7 @@ story: |
   se repita e explicar ao time por que apagar a linha não encerra o
   incidente. Este ambiente tem uma cópia do repositório, com credenciais
   fictícias.
-image: ghcr.io/codisec-io/lab-gitleaks:latest
+image: ghcr.io/codisec-io/lab-gitleaks@sha256:1204312d525a6bba710ce3ab34cb273bcd5a77102f683327d9ffb557fe2e78a1
 hostname: lab-gitleaks
 tags: [secrets, gitleaks, git, ci-cd, supply-chain]
 maintainers:

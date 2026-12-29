@@ -21,7 +21,7 @@ story: |
   A coordenação pediu para parar com a tentativa e erro na nuvem: você vai
   reproduzir o pipeline localmente com o act, descobrir a causa raiz com
   evidências e só fazer push de uma correção que já passou na sua máquina.
-image: ghcr.io/codisec-io/lab-act-cicd:latest
+image: ghcr.io/codisec-io/lab-act-cicd@sha256:a9be44355a43206f52aa158addddb28be555b8f84fc19a0ebacab31ae119f902
 hostname: lab-act
 requires_privileged: true
 tags: [github-actions, ci-cd, act, pipeline]

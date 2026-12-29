@@ -22,7 +22,7 @@ story: |
   Antes de aplicar nos servidores de produção, você vai escrever e testar
   o playbook neste ambiente isolado. Aqui, o "servidor" é o próprio
   container do lab: nada do que você fizer sai dele.
-image: ghcr.io/codisec-io/lab-ansible-fundamentos:latest
+image: ghcr.io/codisec-io/lab-ansible-fundamentos@sha256:f1fe8a299c5a425d34bf63f09344de3eada1714ef6cb4d4ec25a111e71551107
 tags: [ansible, iac, configuration-management, fundamentos]
 maintainers:
   - "Fernando <labs@codisec.com.br>"
