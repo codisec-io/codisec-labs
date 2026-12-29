@@ -13,7 +13,6 @@ export async function GET(context) {
     items: posts.map((post) => ({
       title: post.data.title,
       description: post.data.excerpt,
-      pubDate: post.data.date,
       link: `/blog/${post.id}/`,
       categories: post.data.tags,
     })),

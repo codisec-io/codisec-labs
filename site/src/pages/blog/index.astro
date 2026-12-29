@@ -22,7 +22,6 @@ const posts = (await getCollection('blog')).sort(
             slug={post.id}
             title={post.data.title}
             excerpt={post.data.excerpt}
-            date={post.data.date}
             tags={post.data.tags}
           />
         ))}

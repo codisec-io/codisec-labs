@@ -5,6 +5,7 @@ const blog = defineCollection({
   loader: glob({ pattern: '**/*.md', base: './src/content/blog' }),
   schema: z.object({
     title: z.string(),
+    // Só ordena os artigos; não aparece no site nem no RSS.
     date: z.coerce.date(),
     tags: z.array(z.string()).default([]),
     excerpt: z.string(),

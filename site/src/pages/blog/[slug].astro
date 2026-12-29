@@ -13,16 +13,10 @@ export async function getStaticPaths() {
 const { post } = Astro.props;
 const { data } = post;
 const { Content } = await render(post);
-
-const formattedDate = data.date.toLocaleDateString('pt-BR', {
-  day: '2-digit',
-  month: 'long',
-  year: 'numeric',
-});
 ---
 <BaseLayout title={`${data.title} — Codisec`} description={data.excerpt}>
   <section style="border-top:none; max-width:74ch;">
-    <p class="post-date" style="margin-bottom:8px;">{formattedDate} · {data.author}</p>
+    <p class="post-author">{data.author}</p>
     <h1 style="font-size:32px; line-height:1.2; margin-bottom:18px;">{data.title}</h1>
     {data.tags.length > 0 && (
       <div class="tags" style="margin-bottom:28px;">
