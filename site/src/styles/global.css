@@ -146,12 +146,10 @@ section { padding: 72px 0; border-top: 1px solid var(--hairline); }
 /* Blog — lista editorial, não cards */
 .post-list { display: flex; flex-direction: column; }
 .post {
-  display: grid; grid-template-columns: 130px 1fr; gap: 24px;
   padding: 26px 0; border-bottom: 1px solid var(--hairline);
 }
 .post:last-child { border-bottom: none; }
-@media (max-width: 620px) { .post { grid-template-columns: 1fr; gap: 6px; } }
-.post-date { font-size: 13px; color: var(--muted); padding-top: 3px; }
+.post-author { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
 .post h3 { font-size: 18px; font-weight: 600; margin-bottom: 8px; font-family: 'Inter Variable', sans-serif; }
 .post a.title-link { text-decoration: none; }
 .post a.title-link:hover h3 { color: var(--amber); }
